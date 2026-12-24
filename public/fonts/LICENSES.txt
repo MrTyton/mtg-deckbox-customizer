@@ -1,0 +1,22 @@
+Bundled fonts (static TTFs, verified with scripts/verify-fonts.mjs).
+
+SIL Open Font License 1.1 (https://openfontlicense.org) unless noted:
+  Cinzel Bold, Cinzel Decorative Bold, Pirata One, Uncial Antiqua, MedievalSharp, Almendra Display,
+  IM Fell English SC, Metamorphous, Macondo Swash Caps, Orbitron Bold, Audiowide, Bangers, Black Ops One,
+  Russo One, Bungee, Chakra Petch Bold, Press Start 2P, UnifrakturMaguntia, Metal Mania, Creepster,
+  Nosifer, Eater, Trade Winds, Oswald Bold, Rye, Abril Fatface, Montserrat Bold, Courier Prime Bold
+  Sources: https://github.com/google/fonts (ofl/), Cinzel: github.com/NDISCOVER/Cinzel,
+  Oswald: github.com/googlefonts/OswaldFont, Montserrat: github.com/JulietaUla/Montserrat,
+  Orbitron: github.com/theleagueof/orbitron.
+  Copyright remains with each font's respective authors.
+
+Apache License 2.0:
+  Special Elite (https://github.com/google/fonts/tree/main/apache/specialelite)
+
+Beleren Bold (Beleren2016-Bold.ttf) - the font used on Magic: The Gathering cards. Copyright Wizards of the Coast /
+  Delve Fonts. It is NOT open-licensed; it is distributed for free use via the Saeris/typeface-beleren-bold mirror
+  and is used here for fan-content purposes only. Remove public/fonts/Beleren2016-Bold.ttf and its entry in
+  src/data/fonts.ts if you need a strictly open-licensed bundle.
+
+SeeleTwo (Maniackers Design, mksd.jp) is NOT bundled: its readme prohibits redistribution/re-hosting of the font data.
+  Download Seele-Two.otf from https://mksd.jp/seele.html and use the "Upload Font" button in the app.

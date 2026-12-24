@@ -1,0 +1,205 @@
+[
+  {
+    "id": "pla-basic-bambu-green",
+    "name": "Bambu Green",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#00AE42"
+  },
+  {
+    "id": "pla-basic-beige",
+    "name": "Beige",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#F7E6C4"
+  },
+  {
+    "id": "pla-basic-black",
+    "name": "Black",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#000000"
+  },
+  {
+    "id": "pla-basic-blue",
+    "name": "Blue",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#0A58CA"
+  },
+  {
+    "id": "pla-basic-blue-periwinkle",
+    "name": "Blue (Periwinkle)",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#6474E5"
+  },
+  {
+    "id": "pla-basic-blue-grey",
+    "name": "Blue Grey",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#5B6579"
+  },
+  {
+    "id": "pla-basic-bright-green",
+    "name": "Bright Green",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#BECF00"
+  },
+  {
+    "id": "pla-basic-bronze",
+    "name": "Bronze",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#847D48"
+  },
+  {
+    "id": "pla-basic-cobalt-blue",
+    "name": "Cobalt Blue",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#003299"
+  },
+  {
+    "id": "pla-basic-cyan",
+    "name": "Cyan",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#0086D6"
+  },
+  {
+    "id": "pla-silk-cyan",
+    "name": "Cyan",
+    "material": "PLA Silk",
+    "brand": "Bambu Lab",
+    "hex": "#4E9FE5"
+  },
+  {
+    "id": "pla-basic-dark-teal",
+    "name": "Dark Teal",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#4E7D78"
+  },
+  {
+    "id": "pla-basic-desert-tan",
+    "name": "Desert Tan",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#C68B59"
+  },
+  {
+    "id": "pla-basic-gold",
+    "name": "Gold",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#E4BD68"
+  },
+  {
+    "id": "pla-basic-ice-blue",
+    "name": "Ice Blue",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#78C5E7"
+  },
+  {
+    "id": "pla-basic-jade-white",
+    "name": "Jade White",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#FFFFFF"
+  },
+  {
+    "id": "pla-basic-light-gray",
+    "name": "Light Gray",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#D1D3D5"
+  },
+  {
+    "id": "pla-basic-magenta",
+    "name": "Magenta",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#EC008C"
+  },
+  {
+    "id": "pla-basic-mint",
+    "name": "Mint",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#5BC08A"
+  },
+  {
+    "id": "pla-basic-orange",
+    "name": "Orange",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#FF6A13"
+  },
+  {
+    "id": "pla-basic-pink",
+    "name": "Pink",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#F55A74"
+  },
+  {
+    "id": "pla-basic-purple",
+    "name": "Purple",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#52307C"
+  },
+  {
+    "id": "pla-galaxy-purple",
+    "name": "Purple",
+    "material": "PLA Galaxy",
+    "brand": "Bambu Lab",
+    "hex": "#4E4A86"
+  },
+  {
+    "id": "pla-basic-red",
+    "name": "Red",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#C12E1F"
+  },
+  {
+    "id": "pla-basic-sakura-pink",
+    "name": "Sakura Pink",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#E8AFCF"
+  },
+  {
+    "id": "pla-basic-silver",
+    "name": "Silver",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#A6A9AA"
+  },
+  {
+    "id": "pla-basic-sunflower-yellow",
+    "name": "Sunflower Yellow",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#FEC600"
+  },
+  {
+    "id": "pla-basic-turquoise",
+    "name": "Turquoise",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#00B1B7"
+  },
+  {
+    "id": "pla-basic-yellow",
+    "name": "Yellow",
+    "material": "PLA Basic",
+    "brand": "Bambu Lab",
+    "hex": "#F4EE2A"
+  }
+]
