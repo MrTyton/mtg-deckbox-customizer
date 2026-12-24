@@ -34,6 +34,7 @@ for (const file of MODELS) {
           symbolDiameterMm: 14,
           symbolGapMm: 2,
           symbolSide: 'left',
+          singleLineText: false,
         };
         const result = imprintDeckbox(model, config, font);
         const rep = checkMeshWatertight(result.lid);
@@ -46,4 +47,5 @@ for (const file of MODELS) {
     }
   });
 }
+
 

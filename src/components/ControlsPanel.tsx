@@ -18,11 +18,11 @@ import SwatchPicker from './SwatchPicker';
 import ManaIcon from './ManaIcon';
 import ScryfallSearch from './ScryfallSearch';
 import type { ScryfallCardSummary } from '../data/scryfall';
-import { MODEL_META } from '../data/models';
+import { getModelMeta, resolveModelId } from '../data/models';
 import { FONT_OPTIONS } from '../data/fonts';
 import { MANA_SYMBOL_DEFS, createManaSymbolSpec } from '../data/mana-symbols';
 import { COLOR_IDENTITY_PRESETS } from '../data/presets';
-import type { DeckboxConfig, ManaCode, SymbolLayout } from '../engine';
+import type { BoxSeries, CaseSlotType, DeckboxConfig, ManaCode, SymbolLayout } from '../engine';
 
 interface ControlsPanelProps {
   config: DeckboxConfig;
@@ -150,6 +150,17 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   );
 }
 
+const SERIES_CARDS: Array<{ id: BoxSeries; title: string; desc: string }> = [
+  { id: 'one', title: 'SnapBox One', desc: 'Standard single-row snap-latch deck box.' },
+  { id: 'pro', title: 'SnapBox Pro', desc: 'Pro deck box with token compartment.' },
+];
+
+const CASE_SLOTS: Array<{ id: CaseSlotType; label: string }> = [
+  { id: 'gamegenic', label: 'Gamegenic' },
+  { id: 'toploader', label: 'Toploader' },
+  { id: 'none', label: 'None' },
+];
+
 const PRESET_GROUPS: Array<{ id: string; label: string }> = [
   { id: 'Mono', label: 'Mono' },
   { id: 'Guild', label: 'Guilds' },
@@ -173,6 +184,9 @@ export default function ControlsPanel({
   const [expanded, setExpanded] = useState<number | null>(null);
 
   const symbols = config.symbols;
+  const modelMeta = getModelMeta(config.modelId);
+  const series: BoxSeries = modelMeta?.series ?? 'one';
+  const caseSlot: CaseSlotType = modelMeta?.caseSlot ?? 'gamegenic';
   const codesKey = symbols.map((s) => s.code).join('');
   const activePreset = COLOR_IDENTITY_PRESETS.find((p) => p.codes.join('') === codesKey);
 
@@ -191,17 +205,32 @@ export default function ControlsPanel({
       {/* ---- Model ---- */}
       <Section title="Deckbox Model" icon={<Box size={16} />}>
         <div className="model-cards">
-          {MODEL_META.map((m) => (
+          {SERIES_CARDS.map((m) => (
             <button
               key={m.id}
               type="button"
-              className={`model-card${config.modelId === m.id ? ' selected' : ''}`}
-              onClick={() => onChange({ modelId: m.id })}
+              className={`model-card${series === m.id ? ' selected' : ''}`}
+              onClick={() => onChange({ modelId: resolveModelId(m.id, caseSlot) })}
             >
-              <span className="model-card-title">{m.name}</span>
-              <span className="model-card-desc">{m.description}</span>
+              <span className="model-card-title">{m.title}</span>
+              <span className="model-card-desc">{m.desc}</span>
             </button>
           ))}
+        </div>
+        <div className="case-slot">
+          <span className="field-label strong">Commander Case</span>
+          <div className="segmented">
+            {CASE_SLOTS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={caseSlot === s.id ? 'active' : ''}
+                onClick={() => onChange({ modelId: resolveModelId(series, s.id) })}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </div>
       </Section>
 

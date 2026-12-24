@@ -39,25 +39,20 @@ type Rot = (x: number, y: number, z: number) => [number, number, number];
 /**
  * Per-model print orientation (proper rotations, det = +1, so winding is preserved).
  * Matches the reference 3MF build transforms.
- *  - SnapBox Pro Token Base: +90 deg about X : (x, y, z) -> (x, -z, y)
- *  - SnapBox Pro Token Latch: +90 deg about Y: (x, y, z) -> (-z, y, x)
- * Everything else (SnapBox One, Pro lid) prints as modeled.
+ *  - Base  +90 deg about X : (x, y, z) -> (x, -z, y)   (all models except `snapbox-one`)
+ *  - Latch +90 deg about Y : (x, y, z) -> (-z, y, x)   (all `snapbox-pro-*` models)
+ *  - Lid is never rotated (its outer painted face is already the lowest Z face).
  */
-export const PRINT_ORIENTATIONS: Partial<Record<DeckboxModelId, Partial<Record<Part, Rot>>>> = {
-  'snapbox-pro-token': {
-    Base: (x, y, z) => [x, -z, y],
-    Latch: (x, y, z) => [-z, y, x],
-  },
+const BASE_ROT: Rot = (x, y, z) => [x, -z, y];
+const LATCH_ROT: Rot = (x, y, z) => [-z, y, x];
+export const PRINT_ORIENTATIONS: Record<DeckboxModelId, Partial<Record<Part, Rot>>> = {
+  'snapbox-one': {},
+  'snapbox-one-toploader': { Base: BASE_ROT },
+  'snapbox-one-none': { Base: BASE_ROT },
+  'snapbox-pro-token': { Base: BASE_ROT, Latch: LATCH_ROT },
+  'snapbox-pro-toploader': { Base: BASE_ROT, Latch: LATCH_ROT },
+  'snapbox-pro-none': { Base: BASE_ROT, Latch: LATCH_ROT },
 };
-
-const PRO_BASE_TRIANGLES = 12288;
-
-function resolveModelId(result: PaintedDeckboxResult): DeckboxModelId | undefined {
-  const id = (result as { modelId?: DeckboxModelId }).modelId;
-  if (id) return id;
-  // Fallback for results that lost the tag: the Pro Token base has a unique triangle count.
-  return result.base.triangles.length / 3 === PRO_BASE_TRIANGLES ? 'snapbox-pro-token' : undefined;
-}
 
 function rotateMesh(mesh: IndexedMesh, rot: Rot): IndexedMesh {
   const v = mesh.vertices;
@@ -77,7 +72,7 @@ function rotateMesh(mesh: IndexedMesh, rot: Rot): IndexedMesh {
  * 10 mm gap. The lid's outer (painted) face is its lowest Z face and sits on the bed.
  */
 export function buildPrintPlateTransforms(result: PaintedDeckboxResult): PlateItem[] {
-  const orient = PRINT_ORIENTATIONS[resolveModelId(result) as DeckboxModelId] ?? {};
+  const orient = PRINT_ORIENTATIONS[result.modelId] ?? {};
   const raw: { name: Part; mesh: IndexedMesh }[] = [
     { name: 'Base', mesh: result.base },
     { name: 'Lid', mesh: result.lid },
@@ -104,6 +99,7 @@ export function buildPrintPlateTransforms(result: PaintedDeckboxResult): PlateIt
     return item;
   });
 }
+
 function round(n: number) {
   return Math.round(n * 10000) / 10000;
 }
@@ -268,19 +264,37 @@ function sanitizeFileName(label: string): string {
   return s.length > 0 ? s : 'deckbox';
 }
 
-/** Zip of one `<label>.3mf` per entry (duplicates get -2, -3, ...) plus batch-filaments.txt. */
-export function exportBatchZip(entries: BatchExportEntry[], filamentChecklistText: string): Uint8Array {
+export interface BatchBundleOptions {
+  entries: BatchExportEntry[];
+  batchName: string;
+  filamentChecklistText: string;
+  summaryPng: Uint8Array;
+}
+
+/**
+ * One zip containing:
+ *   deckbox-batch-combined.3mf   (all boxes laid out on one plate, unified color group)
+ *   batch-summary.png            (stored, byte-for-byte)
+ *   batch-filaments.txt          (UTF-8)
+ *   boxes/<label>.3mf            (each box on its own; duplicate labels get -2, -3, ...)
+ */
+export function exportBatchBundle(options: BatchBundleOptions): Uint8Array {
+  const { entries, batchName, filamentChecklistText, summaryPng } = options;
   if (!entries || entries.length === 0) throw new Error('Batch export needs at least one deckbox.');
-  const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
+  if (!summaryPng || summaryPng.length === 0) throw new Error('Batch export needs a non-empty summary PNG.');
+  const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {
+    'deckbox-batch-combined.3mf': [exportBatchGeometryOnly3MF(entries, batchName), { level: 0 }],
+    'batch-summary.png': [summaryPng, { level: 0 }],
+    'batch-filaments.txt': strToU8(filamentChecklistText),
+  };
   const used = new Set<string>();
   for (const e of entries) {
     const base = sanitizeFileName(e.label);
     let name = base;
     let n = 2;
-    while (used.has(name.toLowerCase()) || name.toLowerCase() === 'batch-filaments') name = `${base}-${n++}`;
+    while (used.has(name.toLowerCase())) name = base + '-' + n++;
     used.add(name.toLowerCase());
-    files[`${name}.3mf`] = [exportGeometryOnly3MF(e.result, e.label), { level: 0 }];
+    files['boxes/' + name + '.3mf'] = [exportGeometryOnly3MF(e.result, e.label), { level: 0 }];
   }
-  files['batch-filaments.txt'] = strToU8(filamentChecklistText);
   return zipSync(files as Parameters<typeof zipSync>[0], { level: 6 });
 }

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { FILAMENTS, findFilamentByHex, findNearestFilament, getFilamentById } from './filaments';
 import { MANA_SYMBOL_DEFS, MAX_ICON_RADIUS, getManaSymbolPreviewSvgPath } from './mana-symbols';
 import { COLOR_IDENTITY_PRESETS } from './presets';
-import type { ManaCode } from '../engine/mesh-types';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { checkMeshWatertight } from '../engine/index';
+import type { DeckboxModelId, ManaCode, SerializedDeckboxModel } from '../engine/mesh-types';
+import { MODEL_META, deserializeModel, getModelMeta, resolveModelId } from './models';
 
 type Pt = [number, number];
 
@@ -55,3 +59,41 @@ describe('filaments / presets', () => {
   });
 });
 
+
+describe('model json (all 6 SnapBox models)', () => {
+  const root = path.resolve(__dirname, '../..');
+  const EXPECTED: Record<DeckboxModelId, [number, number, number]> = {
+    'snapbox-one': [13902, 10698, 13698],
+    'snapbox-one-toploader': [15082, 11974, 13698],
+    'snapbox-one-none': [16372, 11826, 13698],
+    'snapbox-pro-token': [12288, 11094, 16008],
+    'snapbox-pro-toploader': [11342, 9116, 14894],
+    'snapbox-pro-none': [13860, 10176, 14894],
+  };
+  it('MODEL_META covers the full 2x3 matrix and resolveModelId/getModelMeta round-trip', () => {
+    expect(MODEL_META.length).toBe(6);
+    for (const series of ['one', 'pro'] as const)
+      for (const slot of ['gamegenic', 'toploader', 'none'] as const) {
+        const id = resolveModelId(series, slot);
+        const m = getModelMeta(id);
+        expect([m.series, m.caseSlot]).toEqual([series, slot]);
+        expect(m.shortLabel).toBe(`${series === 'one' ? 'One' : 'Pro'} · ${slot[0].toUpperCase()}${slot.slice(1)}`);
+      }
+  });
+  for (const meta of MODEL_META) {
+    it(`${meta.id}: triangle counts, lidFace, watertight`, () => {
+      const m = deserializeModel(JSON.parse(fs.readFileSync(path.join(root, 'public/models', `${meta.id}.json`), 'utf8')) as SerializedDeckboxModel);
+      expect(m.id).toBe(meta.id);
+      expect([m.base, m.lid, m.latch].map((x) => x.triangles.length / 3)).toEqual(EXPECTED[meta.id]);
+      expect(m.lidFace.normalZ).toBe(-1);
+      expect(m.lidFace.z).toBeCloseTo(-12.495, 2);
+      for (const part of [m.base, m.lid, m.latch]) {
+        const r = checkMeshWatertight(part);
+        expect(r.boundaryEdges).toBe(0);
+        expect(r.inconsistentWindingEdges).toBe(0);
+      }
+      expect(checkMeshWatertight(m.lid).watertight).toBe(true);
+      expect(checkMeshWatertight(m.base).watertight).toBe(true);
+    });
+  }
+});

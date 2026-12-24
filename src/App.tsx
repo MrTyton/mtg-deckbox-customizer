@@ -7,10 +7,12 @@ import BatchPanel from './components/BatchPanel';
 import { buildChecklist, cloneConfig, boxLabel, makeBatchItem, newBatchId } from './components/batchUtils';
 import type { BatchItem } from './components/batchUtils';
 import type { ScryfallCardSummary } from './data/scryfall';
+import { renderBatchSummaryPng } from './components/batchSummaryImage';
+import type { SummaryItem } from './components/batchSummaryImage';
 import { loadDeckboxModel } from './data/models';
 import { FONT_OPTIONS, loadFont } from './data/fonts';
 import { createManaSymbolSpec } from './data/mana-symbols';
-import { exportBatchGeometryOnly3MF, exportBatchZip, exportGeometryOnly3MF, imprintDeckbox } from './engine';
+import { exportBatchBundle, exportBatchGeometryOnly3MF, exportGeometryOnly3MF, imprintDeckbox } from './engine';
 import type {
   BatchExportEntry,
   DeckboxConfig,
@@ -267,12 +269,13 @@ export default function App() {
   }, []);
 
   const runBatchExport = useCallback(
-    async (kind: '3mf' | 'zip') => {
+    async (kind: '3mf' | 'zip' | 'png') => {
       if (batch.length === 0 || batchProgress !== null) return;
       const items = batch;
       const yieldToUi = () => new Promise<void>((r) => window.setTimeout(r, 0));
       try {
         const entries: BatchExportEntry[] = [];
+        const summaryItems: SummaryItem[] = [];
         for (let i = 0; i < items.length; i++) {
           setBatchProgress(`Exporting ${i + 1}/${items.length}…`);
           await yieldToUi();
@@ -283,17 +286,35 @@ export default function App() {
           ]);
           const res = imprintDeckbox(m, cfg, font);
           entries.push({ label: boxLabel(items[i], i), result: res });
+          summaryItems.push({ config: cfg, customFontName: items[i].customFontName, result: res });
         }
-        setBatchProgress('Packaging…');
-        await yieldToUi();
-        if (kind === '3mf') {
-          const bytes = exportBatchGeometryOnly3MF(entries, `deckbox-batch-${items.length}`);
-          downloadBytes(bytes, `deckbox-batch-${items.length}.3mf`, 'model/3mf');
-          showToast(`Exported deckbox-batch-${items.length}.3mf · ${(bytes.byteLength / 1024).toFixed(0)} KB`);
+        const n = items.length;
+        if (kind === 'png') {
+          setBatchProgress('Rendering summary…');
+          await yieldToUi();
+          const png = await renderBatchSummaryPng(summaryItems);
+          downloadBytes(png, `deckbox-batch-${n}-summary.png`, 'image/png');
+          showToast(`Exported deckbox-batch-${n}-summary.png`);
+        } else if (kind === '3mf') {
+          setBatchProgress('Packaging…');
+          await yieldToUi();
+          const bytes = exportBatchGeometryOnly3MF(entries, `deckbox-batch-${n}`);
+          downloadBytes(bytes, `deckbox-batch-${n}.3mf`, 'model/3mf');
+          showToast(`Exported deckbox-batch-${n}.3mf (${(bytes.byteLength / 1024).toFixed(0)} KB)`);
         } else {
-          const bytes = exportBatchZip(entries, buildChecklist(items));
-          downloadBytes(bytes, `deckbox-batch-${items.length}.zip`, 'application/zip');
-          showToast(`Exported deckbox-batch-${items.length}.zip · ${(bytes.byteLength / 1024).toFixed(0)} KB`);
+          setBatchProgress('Rendering summary…');
+          await yieldToUi();
+          const png = await renderBatchSummaryPng(summaryItems);
+          setBatchProgress('Packaging…');
+          await yieldToUi();
+          const bytes = exportBatchBundle({
+            entries,
+            batchName: `deckbox-batch-${n}`,
+            filamentChecklistText: buildChecklist(items),
+            summaryPng: png,
+          });
+          downloadBytes(bytes, `deckbox-batch-${n}.zip`, 'application/zip');
+          showToast(`Exported deckbox-batch-${n}.zip · ${(bytes.byteLength / 1024).toFixed(0)} KB`);
         }
       } catch (e) {
         console.error(e);
@@ -375,6 +396,7 @@ export default function App() {
               onClear={clearBatch}
               onExport3mf={() => runBatchExport('3mf')}
               onExportZip={() => runBatchExport('zip')}
+              onExportPng={() => runBatchExport('png')}
             />
           )}
         </section>

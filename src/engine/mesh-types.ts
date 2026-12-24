@@ -7,7 +7,16 @@ export interface IndexedMesh {
   triangleColors?: Uint16Array;
 }
 
-export type DeckboxModelId = 'snapbox-one' | 'snapbox-pro-token';
+export type BoxSeries = 'one' | 'pro';
+export type CaseSlotType = 'gamegenic' | 'toploader' | 'none';
+
+export type DeckboxModelId =
+  | 'snapbox-one'
+  | 'snapbox-one-toploader'
+  | 'snapbox-one-none'
+  | 'snapbox-pro-token'
+  | 'snapbox-pro-toploader'
+  | 'snapbox-pro-none';
 
 export interface LidFaceBounds {
   /** Z plane of the flat outer top face of the lid (mm, local model coords) */
@@ -75,7 +84,7 @@ export interface DeckboxConfig {
   customFontBuffer?: ArrayBuffer;
   fontSizeMm: number;
   autoFitText: boolean;
-  singleLineText?: boolean;
+  singleLineText: boolean;
   symbols: ManaSymbolSpec[];
   symbolLayout: SymbolLayout;
   symbolDiameterMm: number;
@@ -84,6 +93,7 @@ export interface DeckboxConfig {
 }
 
 export interface PaintedDeckboxResult {
+  modelId: DeckboxModelId;
   base: IndexedMesh;
   lid: IndexedMesh;
   latch: IndexedMesh;

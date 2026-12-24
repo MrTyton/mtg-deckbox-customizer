@@ -84,6 +84,7 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
   const [view, setView] = useState<ViewId>('lid');
   const viewRef = useRef<ViewId>('lid');
   const needsFitRef = useRef(true);
+  const lastModelRef = useRef<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
   // ---- mount: renderer, scene, lights, controls ----
@@ -326,8 +327,9 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
     ctx.plateGroup.visible = id === 'plate';
     ctx.grid.visible = id === 'plate';
     ctx.lidGroup.visible = id !== 'plate';
-    if (needsFitRef.current) {
+    if (needsFitRef.current || lastModelRef.current !== result.modelId) {
       needsFitRef.current = false;
+      lastModelRef.current = result.modelId;
       applyView(id, false);
     }
   }, [result]);

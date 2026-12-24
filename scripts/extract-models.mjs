@@ -12,18 +12,50 @@ const DECIMALS = 4;
 
 const SOURCES = [
   {
+    id: 'snapbox-one-toploader',
+    file: 'SnapBoxOneToploader.3mf',
+    name: 'SnapBox One · Toploader',
+    description: 'SnapBox One with a toploader commander case slot.',
+    parts: { base: 'object_1', lid: 'object_2', latch: 'object_3' },
+    expected: { base: 15082, lid: 11974, latch: 13698 },
+  },
+  {
+    id: 'snapbox-one-none',
+    file: 'SnapBoxNone4mm.3mf',
+    name: 'SnapBox One · No case',
+    description: 'SnapBox One without a commander case slot.',
+    parts: { base: 'object_1', lid: 'object_2', latch: 'object_3' },
+    expected: { base: 16372, lid: 11826, latch: 13698 },
+  },
+  {
+    id: 'snapbox-pro-toploader',
+    file: 'SnapBoxOne_Pro_Toploader.3mf',
+    name: 'SnapBox Pro · Toploader',
+    description: 'SnapBox Pro with a toploader commander case slot.',
+    parts: { base: 'object_1', lid: 'object_2', latch: 'object_3' },
+    expected: { base: 11342, lid: 9116, latch: 14894 },
+  },
+  {
+    id: 'snapbox-pro-none',
+    file: 'SnapBoxNOne.3mf',
+    name: 'SnapBox Pro · No case',
+    description: 'SnapBox Pro without a commander case slot.',
+    parts: { base: 'object_1', lid: 'object_4', latch: 'object_3' },
+    expected: { base: 13860, lid: 10176, latch: 14894 },
+  },
+  {
     id: 'snapbox-one',
     file: 'SnapBoxOne.3mf',
-    name: 'SnapBox One',
-    description: 'SnapBox One – snap-latch deck box for a standard single-row deck.',
+    name: 'SnapBox One · Gamegenic',
+    description: 'SnapBox One – snap-latch deck box for a standard single-row deck, Gamegenic commander case slot.',
     parts: { base: 'object_2', lid: 'object_1', latch: 'object_3' },
     expected: { base: 13902, lid: 10698, latch: 13698 },
   },
   {
     id: 'snapbox-pro-token',
     file: 'SnapBoxPro Token - 10-08-2026 Updated Profile.3mf',
-    name: 'SnapBox Pro Token',
-    description: 'SnapBox Pro Token – deck box with token compartment (updated October profile).',
+    name: 'SnapBox Pro · Gamegenic',
+    description: 'SnapBox Pro Token – deck box with token compartment (updated October profile), Gamegenic commander case slot.',
     parts: { base: 'object_1', lid: 'object_2', latch: 'object_3' },
     expected: { base: 12288, lid: 11094, latch: 16008 },
   },
@@ -39,7 +71,7 @@ function parseModel(xml) {
   const vertices = [];
   const vre = /<vertex\s+x="([^"]+)"\s+y="([^"]+)"\s+z="([^"]+)"/g;
   let m;
-  while ((m = vre.exec(xml))) vertices.push([round(+m[1]), round(+m[2]), round(+m[3])]);
+  while ((m = vre.exec(xml))) vertices.push([+m[1], +m[2], +m[3]]);
   const tris = [];
   const tre = /<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"/g;
   while ((m = tre.exec(xml))) tris.push([+m[1], +m[2], +m[3]]);
@@ -52,12 +84,13 @@ function buildMesh({ vertices, tris }) {
   const remap = new Array(vertices.length);
   const outV = [];
   vertices.forEach((v, i) => {
-    const key = v.join(',');
+    // weld on a finer grid (1e-5) than the output precision so tiny features never collapse into degenerate/non-manifold geometry
+    const key = `${v[0].toFixed(5)},${v[1].toFixed(5)},${v[2].toFixed(5)}`;
     let idx = map.get(key);
     if (idx === undefined) {
       idx = outV.length / 3;
       map.set(key, idx);
-      outV.push(v[0], v[1], v[2]);
+      outV.push(round(v[0]), round(v[1]), round(v[2]));
     }
     remap[i] = idx;
   });
@@ -150,10 +183,16 @@ for (const src of SOURCES) {
         ` watertight=${wt.watertight} boundaryEdges=${wt.boundary} nonManifold=${wt.nonManifold} inconsistentWinding=${wt.inconsistent}`,
     );
     console.log(`        bbox min=[${b.min.join(', ')}] max=[${b.max.join(', ')}]`);
+    if (nTris !== exp) throw new Error(`${src.id} ${part}: expected ${exp} triangles, got ${nTris}`);
+    if (wt.boundary || wt.inconsistent || (part === 'lid' && !wt.watertight))
+      throw new Error(`${src.id} ${part}: open/inconsistent mesh`);
+    // Non-manifold edges in untouched parts (source geometry, e.g. Pro Toploader latch touching itself) are only reported.
+    if (!wt.watertight) console.warn(`  WARNING ${src.id} ${part}: ${wt.nonManifold} non-manifold edges inherited from source file (part is not modified by the app)`);
     out[part] = { vertices: mesh.vertices, triangles: mesh.triangles };
     if (part === 'lid') {
       const face = computeLidFace(mesh);
       const tri = face._tris; delete face._tris;
+      if (Math.abs(face.z + 12.495) > 0.01) throw new Error(`${src.id}: lid face z ${face.z} is not ~-12.495`);
       out.lidFace = face;
       console.log(`        lidFace (${tri} flat tris): ${JSON.stringify(face)}`);
     }

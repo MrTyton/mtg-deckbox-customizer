@@ -3,10 +3,10 @@ export { imprintDeckbox, extractFlatFace, buildPaintLayers, normalizeHex } from 
 export {
   exportGeometryOnly3MF,
   exportBatchGeometryOnly3MF,
-  exportBatchZip,
+  exportBatchBundle,
   buildPrintPlateTransforms,
 } from './export-3mf';
-export type { PlateItem, BatchExportEntry } from './export-3mf';
+export type { PlateItem, BatchExportEntry, BatchBundleOptions } from './export-3mf';
 export { checkMeshWatertight } from './mesh-check';
 export type { WatertightReport } from './mesh-check';
 export {

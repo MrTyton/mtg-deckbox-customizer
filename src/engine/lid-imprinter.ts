@@ -19,7 +19,6 @@ import type {
   ColorRing,
   DeckboxConfig,
   DeckboxModelData,
-  DeckboxModelId,
   IndexedMesh,
   PaintedDeckboxResult,
 } from './mesh-types';
@@ -321,7 +320,7 @@ export function imprintDeckbox(
   config: DeckboxConfig,
   font: opentype.Font,
   symbolGeometry?: ManaSymbolGeometryMap,
-): PaintedDeckboxResult & { modelId: DeckboxModelId } {
+): PaintedDeckboxResult {
   const warnings: string[] = [];
   const palette: string[] = [];
   const paletteIdx = (hex: string) => {
@@ -615,7 +614,7 @@ function finish(
   model: DeckboxModelData,
   warnings: string[],
   lidOriginalTriangles: number,
-): PaintedDeckboxResult & { modelId: DeckboxModelId } {
+): PaintedDeckboxResult {
   return {
     modelId: model.id,
     base,

@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { ChevronDown, Copy, Download, FileArchive, Layers, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { ChevronDown, Copy, Download, FileArchive, Image as ImageIcon, Layers, Loader2, Trash2, Upload, X } from 'lucide-react';
 import ManaIcon from './ManaIcon';
 import { Swatch, materialClass } from './SwatchPicker';
-import { MODEL_SHORT, boxLabel, summarizeFilaments } from './batchUtils';
+import { boxLabel, modelShortLabel, summarizeFilaments } from './batchUtils';
 import type { BatchItem } from './batchUtils';
 
 interface BatchPanelProps {
@@ -17,6 +17,7 @@ interface BatchPanelProps {
   onClear: () => void;
   onExport3mf: () => void;
   onExportZip: () => void;
+  onExportPng: () => void;
 }
 
 export default function BatchPanel({
@@ -30,6 +31,7 @@ export default function BatchPanel({
   onClear,
   onExport3mf,
   onExportZip,
+  onExportPng,
 }: BatchPanelProps) {
   const usage = useMemo(() => summarizeFilaments(items), [items]);
   const exporting = progress !== null;
@@ -81,7 +83,7 @@ export default function BatchPanel({
                   <span className="batch-card-name" title={boxLabel(item, i)}>
                     {boxLabel(item, i)}
                   </span>
-                  <span className="model-badge">{MODEL_SHORT[item.config.modelId] ?? item.config.modelId}</span>
+                  <span className="model-badge">{modelShortLabel(item.config.modelId)}</span>
                 </div>
                 <div className="batch-card-mid">
                   <span className="batch-pips">
@@ -112,13 +114,17 @@ export default function BatchPanel({
           </div>
 
           <div className="batch-actions">
-            <button type="button" className="btn primary" disabled={exporting || items.length === 0} onClick={onExport3mf}>
-              {exporting ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
-              Export Batch (.3mf)
+            <button type="button" className="btn primary" disabled={exporting || items.length === 0} onClick={onExportZip}>
+              {exporting ? <Loader2 size={15} className="spin" /> : <FileArchive size={15} />}
+              Export Batch (.zip)
             </button>
-            <button type="button" className="btn" disabled={exporting || items.length === 0} onClick={onExportZip}>
-              <FileArchive size={15} />
-              Export .zip
+            <button type="button" className="btn" disabled={exporting || items.length === 0} onClick={onExport3mf}>
+              <Download size={15} />
+              Combined .3mf
+            </button>
+            <button type="button" className="btn" disabled={exporting || items.length === 0} onClick={onExportPng}>
+              <ImageIcon size={15} />
+              Summary PNG
             </button>
             <button type="button" className="btn ghost" disabled={exporting} onClick={onClear}>
               <Trash2 size={14} />

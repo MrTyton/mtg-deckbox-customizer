@@ -6,7 +6,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import {
   imprintDeckbox,
   exportBatchGeometryOnly3MF,
-  exportBatchZip,
+  exportBatchBundle,
   checkMeshWatertight,
 } from '../index';
 import type { BatchExportEntry, DeckboxConfig, DeckboxModelData, ManaCode, SerializedDeckboxModel } from '../index';
@@ -35,6 +35,7 @@ function cfg(model: DeckboxModelData, text: string, c: string, accent: string, c
     symbolDiameterMm: 16,
     symbolGapMm: 1.5,
     symbolSide: 'left',
+  singleLineText: false,
   };
 }
 
@@ -110,28 +111,47 @@ describe('batch export', () => {
     for (const e of entries) expect(checkMeshWatertight(e.result.lid).watertight).toBe(true);
   });
 
-  it('batch zip: individual 3MFs (deduped names) + batch-filaments.txt', () => {
-    const dup: BatchExportEntry[] = [...entries, { label: 'Hearthhull', result: entries[1].result }, { label: 'Bad/Name:*?', result: entries[0].result }];
-    const files = unzipSync(exportBatchZip(dup, 'Filaments ✓ ×2'));
+  it('bundle: combined 3MF + summary PNG (byte-for-byte) + checklist + boxes/*.3mf with deduped names', () => {
+    const png = new Uint8Array(5000).map((_, i) => (i * 31 + 7) & 255);
+    png.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+    const dup: BatchExportEntry[] = [
+      ...entries,
+      { label: 'Hearthhull', result: entries[1].result },
+      { label: 'Bad/Name:*?', result: entries[0].result },
+    ];
+    const files = unzipSync(
+      exportBatchBundle({ entries: dup, batchName: 'My batch', filamentChecklistText: 'Filaments ✓ ×2', summaryPng: png }),
+    );
     expect(Object.keys(files).sort()).toEqual([
-      'Bad-Name---.3mf',
-      'Hearthhull-2.3mf',
-      'Hearthhull.3mf',
-      'Magus Lucea Kane.3mf',
-      'Urza, Chief Artificer.3mf',
       'batch-filaments.txt',
+      'batch-summary.png',
+      'boxes/Bad-Name---.3mf',
+      'boxes/Hearthhull-2.3mf',
+      'boxes/Hearthhull.3mf',
+      'boxes/Magus Lucea Kane.3mf',
+      'boxes/Urza, Chief Artificer.3mf',
+      'deckbox-batch-combined.3mf',
     ]);
     expect(strFromU8(files['batch-filaments.txt'])).toBe('Filaments ✓ ×2');
+    expect(Array.from(files['batch-summary.png'])).toEqual(Array.from(png));
+    const required = ['3D/3dmodel.model', '[Content_Types].xml', '_rels/.rels'];
+    const combined = unzipSync(files['deckbox-batch-combined.3mf']);
+    expect(Object.keys(combined).sort()).toEqual(required);
+    const cx = strFromU8(combined['3D/3dmodel.model']);
+    expect((cx.match(/<object /g) ?? []).length).toBe(3 * dup.length);
+    expect(cx).toContain('<metadata name="Title">My batch</metadata>');
     for (const [name, data] of Object.entries(files)) {
-      if (!name.endsWith('.3mf')) continue;
+      if (!name.startsWith('boxes/')) continue;
       const inner = unzipSync(data);
-      expect(Object.keys(inner).sort()).toEqual(['3D/3dmodel.model', '[Content_Types].xml', '_rels/.rels']);
+      expect(Object.keys(inner).sort()).toEqual(required);
       expect((strFromU8(inner['3D/3dmodel.model']).match(/<object /g) ?? []).length).toBe(3);
     }
   });
 
-  it('throws a clear error on empty batches', () => {
+  it('throws a clear error on empty batches or empty PNG', () => {
+    const png = new Uint8Array([1, 2, 3]);
     expect(() => exportBatchGeometryOnly3MF([])).toThrow(/at least one/i);
-    expect(() => exportBatchZip([], 'x')).toThrow(/at least one/i);
+    expect(() => exportBatchBundle({ entries: [], batchName: 'x', filamentChecklistText: 'x', summaryPng: png })).toThrow(/at least one/i);
+    expect(() => exportBatchBundle({ entries, batchName: 'x', filamentChecklistText: 'x', summaryPng: new Uint8Array(0) })).toThrow(/summary PNG/i);
   });
 });

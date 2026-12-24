@@ -1,4 +1,5 @@
 import { resolveFilament } from './SwatchPicker';
+import { getModelMeta } from '../data/models';
 import type { DeckboxConfig } from '../engine';
 
 export interface BatchItem {
@@ -9,14 +10,13 @@ export interface BatchItem {
   colors: string[];
 }
 
-export const MODEL_SHORT: Record<string, string> = {
-  'snapbox-one': 'One',
-  'snapbox-pro-token': 'Pro',
-};
-export const MODEL_LONG: Record<string, string> = {
-  'snapbox-one': 'SnapBox One',
-  'snapbox-pro-token': 'SnapBox Pro Token',
-};
+export function modelShortLabel(id: DeckboxConfig['modelId']): string {
+  return getModelMeta(id)?.shortLabel ?? id;
+}
+export function modelLongName(id: DeckboxConfig['modelId']): string {
+  const m = getModelMeta(id);
+  return m ? `${m.name} (${m.shortLabel})` : id;
+}
 
 let counter = 0;
 export function newBatchId(): string {
@@ -100,7 +100,7 @@ export function buildChecklist(items: BatchItem[]): string {
       return `${f.name} (${f.material})`;
     };
     lines.push(`${i + 1}. ${boxLabel(item, i)}`);
-    lines.push(`   Model:   ${MODEL_LONG[c.modelId] ?? c.modelId}`);
+    lines.push(`   Model:   ${modelLongName(c.modelId)}`);
     lines.push(`   Mana:    ${c.symbols.length ? c.symbols.map((s) => s.code).join(' ') : '(none)'}  [${c.symbolLayout}, ${c.symbolSide}]`);
     lines.push(`   Case:    ${name(c.caseColor)}`);
     if (c.lidColor.toUpperCase() !== c.caseColor.toUpperCase()) lines.push(`   Lid:     ${name(c.lidColor)}`);

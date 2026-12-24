@@ -56,6 +56,7 @@ function cfg(
     symbolDiameterMm: 14,
     symbolGapMm: 2,
     symbolSide: 'left',
+    singleLineText: false,
     ...extra,
   };
 }

@@ -42,6 +42,7 @@ describe('bundled fonts', () => {
         symbolDiameterMm: 14,
         symbolGapMm: 2,
         symbolSide: 'left',
+        singleLineText: false,
       };
       const result = imprintDeckbox(model, config, font);
       const rep = checkMeshWatertight(result.lid);
@@ -52,3 +53,4 @@ describe('bundled fonts', () => {
     });
   }
 });
+
