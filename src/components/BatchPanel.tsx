@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { Check, ChevronDown, Copy, Download, FileArchive, Image as ImageIcon, Layers, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Copy, Download, FileArchive, Image as ImageIcon, Layers, Loader2, Share2, Trash2, Upload, X } from 'lucide-react';
 import ManaIcon from './ManaIcon';
 import { Swatch, materialClass } from './SwatchPicker';
 import { boxLabel, modelShortLabel, summarizeFilaments } from './batchUtils';
+import { packColorRuns } from '../engine';
 import type { SavedDeckbox } from '../data/savedBoxes';
 
 interface BatchPanelProps {
@@ -22,6 +23,8 @@ interface BatchPanelProps {
   onExport3mf: () => void;
   onExportZip: () => void;
   onExportPng: () => void;
+  onExportRuns: () => void;
+  onCopyBatchCode: () => void;
 }
 
 function formatSavedDate(ts: number): string {
@@ -48,9 +51,26 @@ export default function BatchPanel({
   onExport3mf,
   onExportZip,
   onExportPng,
+  onExportRuns,
+  onCopyBatchCode,
 }: BatchPanelProps) {
   const selectedItems = useMemo(() => items.filter((it) => selectedIds.has(it.id)), [items, selectedIds]);
   const usage = useMemo(() => summarizeFilaments(selectedItems), [selectedItems]);
+  const runs = useMemo(
+    () =>
+      packColorRuns(
+        selectedItems.map((it, idx) => ({
+          id: it.id,
+          label: boxLabel(it, idx),
+          owner: it.owner,
+          colors: it.colors,
+          payload: it,
+        })),
+        9,
+      ),
+    [selectedItems],
+  );
+  const anyExceedsLimit = useMemo(() => runs.some((r) => r.exceedsLimit), [runs]);
   const selectedCount = selectedItems.length;
   const exporting = progress !== null;
 
@@ -100,9 +120,14 @@ export default function BatchPanel({
               Batch filament summary
               <span>
                 {selectedCount > 0
-                  ? `${usage.length} unique filament${usage.length === 1 ? '' : 's'} across ${selectedCount} selected box${selectedCount === 1 ? '' : 'es'}`
+                  ? `${usage.length} unique filament${usage.length === 1 ? '' : 's'} → ${runs.length} print run${runs.length === 1 ? '' : 's'} (≤9 colors each)`
                   : 'No boxes selected'}
               </span>
+              {anyExceedsLimit && (
+                <span className="run-warn">
+                  <AlertTriangle size={12} /> Single box exceeds 9 colors
+                </span>
+              )}
             </div>
             {selectedCount > 0 ? (
               <div className="batch-fil-list">
@@ -149,6 +174,11 @@ export default function BatchPanel({
                     <span className="batch-card-name" title={label}>
                       {label}
                     </span>
+                    {item.owner && (
+                      <span className="owner-badge" title={`Owner / Order: ${item.owner}`}>
+                        {item.owner}
+                      </span>
+                    )}
                     {item.config.flipLid180 && (
                       <span className="flip-badge" title="Lid artwork flipped 180°">
                         180°
@@ -189,8 +219,12 @@ export default function BatchPanel({
           </div>
 
           <div className="batch-actions">
-            <button type="button" className="btn primary" disabled={exporting || selectedCount === 0} onClick={onExportZip}>
-              {exporting ? <Loader2 size={15} className="spin" /> : <FileArchive size={15} />}
+            <button type="button" className="btn primary runs-btn" disabled={exporting || selectedCount === 0} onClick={onExportRuns}>
+              {exporting ? <Loader2 size={15} className="spin" /> : <Layers size={15} />}
+              Export 9-Color Runs (.zip)
+            </button>
+            <button type="button" className="btn" disabled={exporting || selectedCount === 0} onClick={onExportZip}>
+              <FileArchive size={15} />
               Export Batch ({selectedCount})
             </button>
             <button type="button" className="btn" disabled={exporting || selectedCount === 0} onClick={onExport3mf}>
@@ -200,6 +234,10 @@ export default function BatchPanel({
             <button type="button" className="btn" disabled={exporting || selectedCount === 0} onClick={onExportPng}>
               <ImageIcon size={15} />
               Summary PNG ({selectedCount})
+            </button>
+            <button type="button" className="btn" disabled={exporting || selectedCount === 0} onClick={onCopyBatchCode}>
+              <Share2 size={14} />
+              Copy Batch Code ({selectedCount})
             </button>
             <button type="button" className="btn ghost" disabled={exporting} onClick={onClear}>
               <Trash2 size={14} />

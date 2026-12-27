@@ -362,3 +362,52 @@ export function exportBatchBundle(options: BatchBundleOptions): Uint8Array {
   }
   return zipSync(files as Parameters<typeof zipSync>[0], { level: 6 });
 }
+
+/* ------------------------------------------------------------------ */
+/* Multi-run (<= 9-color AMS) bundle export                            */
+/* ------------------------------------------------------------------ */
+
+export interface ColorRunBundleInput {
+  runIndex: number;
+  colors: string[];
+  entries: BatchExportEntry[];
+  setupPng: Uint8Array;
+  setupText: string;
+}
+
+export interface ColorRunsBundleOptions {
+  runs: ColorRunBundleInput[];
+  manifestCsv: string;
+  packingListHtml: string;
+}
+
+/**
+ * Package multiple AMS print runs into ONE zip archive:
+ *   run-<N>/run-<N>-<K>colors.3mf  (combined geometry-only 3MF for that run)
+ *   run-<N>/run-<N>-setup.png      (stored, byte-for-byte)
+ *   run-<N>/run-<N>-setup.txt      (UTF-8)
+ *   manifest.csv                   (UTF-8)
+ *   packing-list.html              (UTF-8)
+ */
+export function exportColorRunsBundle(options: ColorRunsBundleOptions): Uint8Array {
+  const { runs, manifestCsv, packingListHtml } = options;
+  if (!runs || runs.length === 0) throw new Error('Color runs bundle requires at least one run.');
+  const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {
+    'manifest.csv': strToU8(manifestCsv),
+    'packing-list.html': strToU8(packingListHtml),
+  };
+  for (const r of runs) {
+    if (!r.entries || r.entries.length === 0) {
+      throw new Error(`Run ${r.runIndex} has no deckbox entries.`);
+    }
+    const dir = `run-${r.runIndex}`;
+    const combined3mf = exportBatchGeometryOnly3MF(
+      r.entries,
+      `Run ${r.runIndex} (${r.colors.length} colors)`,
+    );
+    files[`${dir}/run-${r.runIndex}-${r.colors.length}colors.3mf`] = [combined3mf, { level: 0 }];
+    files[`${dir}/run-${r.runIndex}-setup.png`] = [r.setupPng, { level: 0 }];
+    files[`${dir}/run-${r.runIndex}-setup.txt`] = strToU8(r.setupText);
+  }
+  return zipSync(files as Parameters<typeof zipSync>[0], { level: 6 });
+}

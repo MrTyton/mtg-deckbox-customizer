@@ -4,23 +4,42 @@ import ControlsPanel from './components/ControlsPanel';
 import DeckboxViewport from './components/DeckboxViewport';
 import HeaderBar from './components/HeaderBar';
 import BatchPanel from './components/BatchPanel';
-import { buildChecklist, cloneConfig, collectColors, boxLabel } from './components/batchUtils';
+import ImportCodeModal from './components/ImportCodeModal';
+import {
+  boxExportLabel,
+  boxLabel,
+  buildChecklist,
+  buildManifestCsv,
+  buildPackingListHtml,
+  buildRunSetupText,
+  cloneConfig,
+  collectColors,
+} from './components/batchUtils';
 import {
   configsMatch,
   createSavedBoxEntry,
   loadSavedBoxes,
   saveSavedBoxes,
 } from './data/savedBoxes';
-import type { SavedDeckbox } from './data/savedBoxes';
+import type { SavedDeckbox, SerializableDeckboxConfig } from './data/savedBoxes';
+import { encodeBatchCode, encodeBoxCode } from './data/orderCode';
 import type { ScryfallCardSummary } from './data/scryfall';
 import { renderBatchSummaryPng } from './components/batchSummaryImage';
 import type { SummaryItem } from './components/batchSummaryImage';
 import { loadDeckboxModel } from './data/models';
 import { FONT_OPTIONS, loadFont } from './data/fonts';
 import { createManaSymbolSpec } from './data/mana-symbols';
-import { exportBatchBundle, exportBatchGeometryOnly3MF, exportGeometryOnly3MF, imprintDeckbox } from './engine';
+import {
+  exportBatchBundle,
+  exportBatchGeometryOnly3MF,
+  exportColorRunsBundle,
+  exportGeometryOnly3MF,
+  imprintDeckbox,
+  packColorRuns,
+} from './engine';
 import type {
   BatchExportEntry,
+  ColorRunBundleInput,
   DeckboxConfig,
   DeckboxModelData,
   DeckboxModelId,
@@ -93,6 +112,7 @@ export default function App() {
   const [savedBoxes, setSavedBoxes] = useState<SavedDeckbox[]>(() => loadSavedBoxes());
   const [selectedBatchIds, setSelectedBatchIds] = useState<Set<string>>(() => new Set(savedBoxes.map((b) => b.id)));
   const [batchOpen, setBatchOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
 
   const customFontBuffersById = useRef(new Map<string, ArrayBuffer>());
@@ -323,7 +343,7 @@ export default function App() {
       const i = b.findIndex((x) => x.id === id);
       if (i < 0) return b;
       const src = b[i];
-      const copy = createSavedBoxEntry(src.config, src.customFontName, [...src.colors]);
+      const copy = createSavedBoxEntry(src.config, src.customFontName, [...src.colors], undefined, src.owner);
       const buf = customFontBuffersById.current.get(src.id);
       if (buf) customFontBuffersById.current.set(copy.id, buf);
       setSelectedBatchIds((prev) => {
@@ -434,6 +454,162 @@ export default function App() {
     [savedBoxes, selectedBatchIds, batchProgress, getModel, getFont, showToast],
   );
 
+  const copyTextToClipboard = useCallback(async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      /* fallback below */
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const handleCopyCode = useCallback(async () => {
+    try {
+      const code = encodeBoxCode(config);
+      const ok = await copyTextToClipboard(code);
+      if (ok) showToast(`Copied box code (${code.length} chars)`);
+      else showToast(`Box code ready (${code.length} chars) — clipboard blocked`);
+    } catch (e) {
+      setError(`Could not encode box code: ${errMsg(e)}`);
+      setErrorDismissed(false);
+    }
+  }, [config, copyTextToClipboard, showToast]);
+
+  const handleCopyBatchCode = useCallback(async () => {
+    const items = savedBoxes.filter((b) => selectedBatchIds.has(b.id));
+    if (items.length === 0) return;
+    try {
+      const code = encodeBatchCode(items.map((it) => cloneConfig(it.config)));
+      const ok = await copyTextToClipboard(code);
+      if (ok) showToast(`Copied batch code (${items.length} box${items.length === 1 ? '' : 'es'} · ${code.length} chars)`);
+      else showToast(`Batch code ready (${code.length} chars) — clipboard blocked`);
+    } catch (e) {
+      setError(`Could not encode batch code: ${errMsg(e)}`);
+      setErrorDismissed(false);
+    }
+  }, [savedBoxes, selectedBatchIds, copyTextToClipboard, showToast]);
+
+  const handleImportCodes = useCallback(
+    (decodedItems: Array<{ owner: string; config: SerializableDeckboxConfig }>) => {
+      if (decodedItems.length === 0) return;
+      const newEntries = decodedItems.map((d) =>
+        createSavedBoxEntry(d.config, null, collectColors(d.config), undefined, d.owner || undefined),
+      );
+      setSavedBoxes((prev) => [...prev, ...newEntries]);
+      setSelectedBatchIds((prev) => {
+        const next = new Set(prev);
+        for (const e of newEntries) next.add(e.id);
+        return next;
+      });
+      setBatchOpen(true);
+      showToast(`Imported ${newEntries.length} box${newEntries.length === 1 ? '' : 'es'} into Saved & Batch`);
+    },
+    [showToast],
+  );
+
+  const runColorRunsExport = useCallback(async () => {
+    const items = savedBoxes.filter((b) => selectedBatchIds.has(b.id));
+    if (items.length === 0 || batchProgress !== null) return;
+    const yieldToUi = () => new Promise<void>((r) => window.setTimeout(r, 0));
+    try {
+      const packed = packColorRuns(
+        items.map((it, idx) => ({
+          id: it.id,
+          label: boxLabel(it, idx),
+          owner: it.owner,
+          colors: it.colors,
+          payload: { item: it, index: idx },
+        })),
+        9,
+      );
+      const bundleRuns: ColorRunBundleInput[] = [];
+      const manifestRuns: Array<{ runIndex: number; colors: string[]; items: Array<{ item: SavedDeckbox; index: number }> }> = [];
+
+      for (const run of packed) {
+        const entries: BatchExportEntry[] = [];
+        const summaryItems: SummaryItem[] = [];
+        const runSavedItems: SavedDeckbox[] = [];
+        const runPairs: Array<{ item: SavedDeckbox; index: number }> = [];
+
+        for (let j = 0; j < run.items.length; j++) {
+          setBatchProgress(`Run ${run.runIndex}/${packed.length}: Exporting ${j + 1}/${run.items.length}…`);
+          await yieldToUi();
+          const { item, index } = run.items[j].payload;
+          runSavedItems.push(item);
+          runPairs.push({ item, index });
+          const memBuf = customFontBuffersById.current.get(item.id);
+          const cfg: DeckboxConfig = cloneConfig(item.config);
+          if (cfg.fontId === 'custom') {
+            if (memBuf) cfg.customFontBuffer = memBuf;
+            else cfg.fontId = DEFAULT_CONFIG.fontId;
+          }
+          const [m, font] = await Promise.all([
+            getModel(cfg.modelId),
+            getFont(cfg.fontId, cfg.fontId === 'custom' ? cfg.customFontBuffer : undefined),
+          ]);
+          const res = imprintDeckbox(m, cfg, font);
+          entries.push({ label: boxExportLabel(item, index), result: res });
+          summaryItems.push({
+            config: cfg,
+            customFontName: cfg.fontId === 'custom' ? item.customFontName : null,
+            owner: item.owner,
+            result: res,
+          });
+        }
+
+        setBatchProgress(`Run ${run.runIndex}/${packed.length}: Rendering setup…`);
+        await yieldToUi();
+        const setupPng = await renderBatchSummaryPng(summaryItems, {
+          title: `Print Run ${run.runIndex} of ${packed.length}`,
+          subtitle: `${run.items.length} box${run.items.length === 1 ? '' : 'es'} · ${run.colors.length}/9 AMS Colors`,
+          showSlotNumbers: true,
+        });
+        const setupText = buildRunSetupText(run.runIndex, packed.length, runSavedItems, run.colors);
+        bundleRuns.push({
+          runIndex: run.runIndex,
+          colors: run.colors,
+          entries,
+          setupPng,
+          setupText,
+        });
+        manifestRuns.push({ runIndex: run.runIndex, colors: run.colors, items: runPairs });
+      }
+
+      setBatchProgress('Packaging 9-color runs…');
+      await yieldToUi();
+      const bytes = exportColorRunsBundle({
+        runs: bundleRuns,
+        manifestCsv: buildManifestCsv(manifestRuns),
+        packingListHtml: buildPackingListHtml(manifestRuns),
+      });
+      const today = new Date().toISOString().slice(0, 10);
+      const filename = `deckbox-9color-runs-${today}.zip`;
+      downloadBytes(bytes, filename, 'application/zip');
+      showToast(`Exported ${filename} (${packed.length} run${packed.length === 1 ? '' : 's'} · ${(bytes.byteLength / 1024).toFixed(0)} KB)`);
+    } catch (e) {
+      console.error(e);
+      setError(`9-Color Runs export failed: ${errMsg(e)}`);
+      setErrorDismissed(false);
+    } finally {
+      setBatchProgress(null);
+    }
+  }, [savedBoxes, selectedBatchIds, batchProgress, getModel, getFont, showToast]);
+
   const selectedBatchCount = useMemo(
     () => savedBoxes.reduce((acc, b) => acc + (selectedBatchIds.has(b.id) ? 1 : 0), 0),
     [savedBoxes, selectedBatchIds],
@@ -455,6 +631,8 @@ export default function App() {
         batchOpen={batchOpen}
         onAddToBatch={addToBatch}
         onToggleBatch={() => setBatchOpen((o) => !o)}
+        onCopyCode={handleCopyCode}
+        onOpenImport={() => setImportOpen(true)}
       />
 
       {(banner || warnings.length > 0) && (
@@ -514,10 +692,18 @@ export default function App() {
               onExport3mf={() => runBatchExport('3mf')}
               onExportZip={() => runBatchExport('zip')}
               onExportPng={() => runBatchExport('png')}
+              onExportRuns={runColorRunsExport}
+              onCopyBatchCode={handleCopyBatchCode}
             />
           )}
         </section>
       </main>
+
+      <ImportCodeModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImport={handleImportCodes}
+      />
 
       {toast && (
         <div className="toast" role="status">

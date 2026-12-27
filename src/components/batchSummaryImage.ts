@@ -9,7 +9,14 @@ import type { DeckboxConfig, PaintedDeckboxResult } from '../engine';
 export interface SummaryItem {
   config: DeckboxConfig;
   customFontName: string | null;
+  owner?: string;
   result: PaintedDeckboxResult;
+}
+
+export interface SummaryPngOptions {
+  title?: string;
+  subtitle?: string;
+  showSlotNumbers?: boolean;
 }
 
 const W = 1200;
@@ -184,15 +191,16 @@ function cardHeight(item: SummaryItem): number {
   return Math.max(176, 96 + rows * ROW + 18);
 }
 
-export async function renderBatchSummaryPng(items: SummaryItem[]): Promise<Uint8Array> {
+export async function renderBatchSummaryPng(items: SummaryItem[], opts?: SummaryPngOptions): Promise<Uint8Array> {
   try {
     await document.fonts?.ready;
   } catch {
     /* ignore */
   }
 
+  const showSlots = Boolean(opts?.showSlotNumbers);
   const usage = summarizeFilaments(
-    items.map((i) => ({ id: '', config: i.config, customFontName: i.customFontName, colors: collectColors(i.config) }) as BatchItem),
+    items.map((i) => ({ id: '', config: i.config, customFontName: i.customFontName, owner: i.owner, colors: collectColors(i.config) }) as BatchItem),
   );
 
   // ---- measure filament chips (flow layout) ----
@@ -200,14 +208,24 @@ export async function renderBatchSummaryPng(items: SummaryItem[]): Promise<Uint8
   const chipFont = `600 14px ${FONT}`;
   const badgeFont = `600 11px ${FONT}`;
   const countFont = `700 13px ${FONT}`;
-  const chips = usage.map((u) => {
+  const chips = usage.map((u, idx) => {
     measure.font = chipFont;
     const nameW = measure.measureText(u.name).width;
     measure.font = badgeFont;
     const badgeW = measure.measureText(u.material).width + 14;
+    const slotText = showSlots ? `S${idx + 1}` : '';
+    const slotW = showSlots ? measure.measureText(slotText).width + 12 : 0;
     measure.font = countFont;
     const countW = measure.measureText(`×${u.boxes}`).width;
-    return { u, nameW, badgeW, countW, w: 12 + 20 + 8 + nameW + 8 + badgeW + 8 + countW + 12 };
+    return {
+      u,
+      slotText,
+      slotW,
+      nameW,
+      badgeW,
+      countW,
+      w: 12 + (showSlots ? slotW + 8 : 0) + 20 + 8 + nameW + 8 + badgeW + 8 + countW + 12,
+    };
   });
   const chipH = 36;
   const chipGap = 10;
@@ -249,10 +267,14 @@ export async function renderBatchSummaryPng(items: SummaryItem[]): Promise<Uint8
   ctx.fillStyle = TEXT;
   ctx.font = `700 30px ${FONT}`;
   ctx.textAlign = 'left';
-  ctx.fillText('MTG Deckbox Batch Summary', PAD, y + 20);
+  ctx.fillText(opts?.title ?? 'MTG Deckbox Batch Summary', PAD, y + 20);
   ctx.fillStyle = MUTED;
   ctx.font = `500 16px ${FONT}`;
-  ctx.fillText(`${items.length} box${items.length === 1 ? '' : 'es'} · ${usage.length} unique Bambu Lab PLA filament${usage.length === 1 ? '' : 's'}`, PAD, y + 56);
+  ctx.fillText(
+    opts?.subtitle ?? `${items.length} box${items.length === 1 ? '' : 'es'} · ${usage.length} unique Bambu Lab PLA filament${usage.length === 1 ? '' : 's'}`,
+    PAD,
+    y + 56,
+  );
   ctx.textAlign = 'right';
   ctx.fillStyle = FAINT;
   ctx.font = `500 14px ${FONT}`;
@@ -265,7 +287,7 @@ export async function renderBatchSummaryPng(items: SummaryItem[]): Promise<Uint8
   // filaments
   ctx.fillStyle = ACCENT;
   ctx.font = `700 13px ${FONT}`;
-  ctx.fillText('FILAMENTS NEEDED', PAD, y + 8);
+  ctx.fillText(showSlots ? 'AMS FILAMENT SLOTS' : 'FILAMENTS NEEDED', PAD, y + 8);
   y += sectionTitleH;
   chips.forEach((c, i) => {
     const px = PAD + chipPos[i].x;
@@ -277,6 +299,17 @@ export async function renderBatchSummaryPng(items: SummaryItem[]): Promise<Uint8
     ctx.lineWidth = 1;
     ctx.stroke();
     let x = px + 12;
+    if (showSlots) {
+      roundRect(ctx, x, py + 8, c.slotW, 20, 6);
+      ctx.fillStyle = 'rgba(0,174,66,0.18)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,174,66,0.55)';
+      ctx.stroke();
+      ctx.fillStyle = ACCENT;
+      ctx.font = badgeFont;
+      ctx.fillText(c.slotText, x + 6, py + chipH / 2 + 0.5);
+      x += c.slotW + 8;
+    }
     dot(ctx, x + 10, py + chipH / 2, 9, c.u.hex);
     x += 20 + 8;
     ctx.fillStyle = TEXT;
@@ -335,13 +368,25 @@ export async function renderBatchSummaryPng(items: SummaryItem[]): Promise<Uint8
     const label = getModelMeta(c.modelId)?.shortLabel ?? c.modelId;
     ctx.font = `700 12px ${FONT}`;
     const bw = ctx.measureText(label).width + 18;
-    roundRect(ctx, sx + tw + 14, sy - 11, bw, 22, 11);
+    let bx = sx + tw + 14;
+    roundRect(ctx, bx, sy - 11, bw, 22, 11);
     ctx.fillStyle = 'rgba(0,174,66,0.14)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(0,174,66,0.55)';
     ctx.stroke();
     ctx.fillStyle = ACCENT;
-    ctx.fillText(label, sx + tw + 23, sy + 0.5);
+    ctx.fillText(label, bx + 9, sy + 0.5);
+    bx += bw + 8;
+    if (item.owner?.trim()) {
+      const ow = ctx.measureText(item.owner.trim()).width + 18;
+      roundRect(ctx, bx, sy - 11, ow, 22, 11);
+      ctx.fillStyle = 'rgba(100,116,229,0.18)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(100,116,229,0.55)';
+      ctx.stroke();
+      ctx.fillStyle = '#aeb9ff';
+      ctx.fillText(item.owner.trim(), bx + 9, sy + 0.5);
+    }
 
     sy += 28;
     ctx.fillStyle = MUTED;

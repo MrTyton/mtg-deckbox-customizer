@@ -83,18 +83,24 @@ afterEach(() => {
 
 describe('savedBoxes persistence', () => {
   it('round-trips saved boxes through localStorage', () => {
-    const entry1 = createSavedBoxEntry(makeConfig(), null, ['#000000', '#EC008C'], 'box-1');
+    const entry1 = createSavedBoxEntry(makeConfig(), null, ['#000000', '#EC008C'], 'box-1', '  Dan  ');
     const entry2 = createSavedBoxEntry(
       makeConfig({ modelId: 'snapbox-pro-none', text: 'Hearthhull', flipLid180: true, singleLineText: true }),
       'Seele-Two.otf',
       ['#5B6579', '#5BC08A'],
       'box-2',
+      '   ',
     );
+
+    expect(entry1.owner).toBe('Dan');
+    expect('owner' in entry2).toBe(false);
 
     saveSavedBoxes([entry1, entry2]);
     const loaded = loadSavedBoxes();
 
     expect(loaded).toEqual([entry1, entry2]);
+    expect(loaded[0].owner).toBe('Dan');
+    expect('owner' in loaded[1]).toBe(false);
   });
 
   it('deep-copies symbols and strips customFontBuffer in createSavedBoxEntry and saveSavedBoxes', () => {

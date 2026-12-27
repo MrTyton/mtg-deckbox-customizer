@@ -8,6 +8,7 @@ export interface SavedDeckbox {
   config: SerializableDeckboxConfig;
   customFontName: string | null;
   colors: string[];
+  owner?: string;
 }
 
 export const SAVED_BOXES_STORAGE_KEY = 'mtg-deckbox-customizer:saved-boxes:v1';
@@ -109,14 +110,17 @@ function normalizeSavedEntry(raw: unknown): SavedDeckbox | null {
   const colors = Array.isArray(item.colors)
     ? item.colors.filter((x): x is string => typeof x === 'string')
     : [];
+  const owner = typeof item.owner === 'string' && item.owner.trim() ? item.owner.trim() : undefined;
 
-  return {
+  const entry: SavedDeckbox = {
     id: item.id,
     savedAt,
     config,
     customFontName,
     colors,
   };
+  if (owner !== undefined) entry.owner = owner;
+  return entry;
 }
 
 /**
@@ -150,13 +154,19 @@ export function saveSavedBoxes(boxes: SavedDeckbox[]): void {
   const storage = getStorage();
   if (!storage) return;
   try {
-    const sanitized: SavedDeckbox[] = boxes.map((box) => ({
-      id: box.id,
-      savedAt: box.savedAt,
-      config: stripCustomFontBuffer(box.config),
-      customFontName: box.customFontName ?? null,
-      colors: Array.isArray(box.colors) ? [...box.colors] : [],
-    }));
+    const sanitized: SavedDeckbox[] = boxes.map((box) => {
+      const entry: SavedDeckbox = {
+        id: box.id,
+        savedAt: box.savedAt,
+        config: stripCustomFontBuffer(box.config),
+        customFontName: box.customFontName ?? null,
+        colors: Array.isArray(box.colors) ? [...box.colors] : [],
+      };
+      if (typeof box.owner === 'string' && box.owner.trim()) {
+        entry.owner = box.owner.trim();
+      }
+      return entry;
+    });
     storage.setItem(SAVED_BOXES_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     // Ignore quota / security / private-mode storage errors
@@ -178,14 +188,19 @@ export function createSavedBoxEntry(
   customFontName: string | null,
   colors: string[],
   id?: string,
+  owner?: string,
 ): SavedDeckbox {
-  return {
+  const entry: SavedDeckbox = {
     id: id && id.trim() ? id : generateId(),
     savedAt: Date.now(),
     config: stripCustomFontBuffer(config),
     customFontName: customFontName ?? null,
     colors: [...colors],
   };
+  if (typeof owner === 'string' && owner.trim()) {
+    entry.owner = owner.trim();
+  }
+  return entry;
 }
 
 function canonicalConfigString(cfg: SerializableDeckboxConfig): string {

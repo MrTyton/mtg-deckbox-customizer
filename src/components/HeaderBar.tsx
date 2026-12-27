@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AlertTriangle, Download, Layers, Loader2, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ClipboardPaste, Copy, Download, Layers, Loader2, Plus, ShieldCheck } from 'lucide-react';
 import { Swatch, materialClass, resolveFilament } from './SwatchPicker';
 import { checkMeshWatertight } from '../engine';
 import type { PaintedDeckboxResult } from '../engine';
@@ -14,6 +14,8 @@ interface HeaderBarProps {
   batchOpen: boolean;
   onAddToBatch: () => void;
   onToggleBatch: () => void;
+  onCopyCode: () => void;
+  onOpenImport: () => void;
 }
 
 export default function HeaderBar({
@@ -26,6 +28,8 @@ export default function HeaderBar({
   batchOpen,
   onAddToBatch,
   onToggleBatch,
+  onCopyCode,
+  onOpenImport,
 }: HeaderBarProps) {
   const pills = useMemo(() => {
     if (!result) return [];
@@ -88,6 +92,14 @@ export default function HeaderBar({
             {tris.toLocaleString()} tris · {colors} colors
           </span>
         )}
+        <button type="button" className="btn compact-btn" onClick={onCopyCode} title="Copy shareable box code">
+          <Copy size={14} />
+          Copy Code
+        </button>
+        <button type="button" className="btn compact-btn" onClick={onOpenImport} title="Import one or more share codes">
+          <ClipboardPaste size={14} />
+          Import Code
+        </button>
         {savedCount > 0 && (
           <button type="button" className={`btn batch-toggle${batchOpen ? ' active' : ''}`} onClick={onToggleBatch}>
             <Layers size={15} />
