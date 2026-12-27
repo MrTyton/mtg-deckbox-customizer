@@ -85,6 +85,7 @@ export interface DeckboxConfig {
   fontSizeMm: number;
   autoFitText: boolean;
   singleLineText: boolean;
+  flipLid180: boolean;
   symbols: ManaSymbolSpec[];
   symbolLayout: SymbolLayout;
   symbolDiameterMm: number;

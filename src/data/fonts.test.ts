@@ -43,6 +43,7 @@ describe('bundled fonts', () => {
         symbolGapMm: 2,
         symbolSide: 'left',
         singleLineText: false,
+        flipLid180: false,
       };
       const result = imprintDeckbox(model, config, font);
       const rep = checkMeshWatertight(result.lid);

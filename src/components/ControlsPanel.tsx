@@ -333,6 +333,11 @@ export default function ControlsPanel({
             onChange={(v) => onChange({ singleLineText: v })}
             label="Single line"
           />
+          <Toggle
+            checked={Boolean(config.flipLid180)}
+            onChange={(v) => onChange({ flipLid180: v })}
+            label="Flip lid 180° (face card window)"
+          />
           <Slider
             label="Font size"
             value={config.fontSizeMm}

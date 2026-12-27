@@ -35,7 +35,8 @@ function cfg(model: DeckboxModelData, text: string, c: string, accent: string, c
     symbolDiameterMm: 16,
     symbolGapMm: 1.5,
     symbolSide: 'left',
-  singleLineText: false,
+    singleLineText: false,
+    flipLid180: false,
   };
 }
 

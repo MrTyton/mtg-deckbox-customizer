@@ -346,7 +346,7 @@ export async function renderBatchSummaryPng(items: SummaryItem[]): Promise<Uint8
     sy += 28;
     ctx.fillStyle = MUTED;
     ctx.font = `500 13px ${FONT}`;
-    const meta = `${fontName(item)}  ·  ${LAYOUT_NAMES[c.symbolLayout] ?? c.symbolLayout}  ·  ${c.symbolDiameterMm} mm, ${c.symbolGapMm} mm gap`;
+    const meta = `${fontName(item)}  ·  ${LAYOUT_NAMES[c.symbolLayout] ?? c.symbolLayout}  ·  ${c.symbolDiameterMm} mm, ${c.symbolGapMm} mm gap${c.flipLid180 ? '  ·  Flipped 180°' : ''}`;
     ctx.fillText(meta, sx, sy);
     sy += 34;
 

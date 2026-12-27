@@ -2,7 +2,13 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as opentype from 'opentype.js';
-import { imprintDeckbox, buildPrintPlateTransforms, checkMeshWatertight } from '../index';
+import {
+  imprintDeckbox,
+  buildPrintPlateTransforms,
+  buildAssembledTransforms,
+  checkMeshWatertight,
+  layoutLidArtwork,
+} from '../index';
 import type { DeckboxConfig, DeckboxModelData, DeckboxModelId, IndexedMesh, SerializedDeckboxModel } from '../index';
 import { deserializeModel } from '../../data/models';
 import { createManaSymbolSpec } from '../../data/mana-symbols';
@@ -68,7 +74,8 @@ describe.each(ALL)('all-model matrix: %s', (id) => {
     symbolDiameterMm: 16,
     symbolGapMm: 1.5,
     symbolSide: 'left',
-  singleLineText: false,
+    singleLineText: false,
+    flipLid180: false,
   };
   const result = imprintDeckbox(model, config, font);
 
@@ -116,5 +123,72 @@ describe.each(ALL)('all-model matrix: %s', (id) => {
         const b = bb[j];
         expect(a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY).toBe(false);
       }
+  });
+
+  it('flipLid180: watertight lid and rotates text + symbol centroids 180 deg around face center', () => {
+    const flippedCfg: DeckboxConfig = { ...config, flipLid180: true };
+    const layNormal = layoutLidArtwork(config, font, model.lidFace);
+    const layFlipped = layoutLidArtwork(flippedCfg, font, model.lidFace);
+    const cu = (layNormal.safeRect.uMin + layNormal.safeRect.uMax) / 2;
+    const cv = (layNormal.safeRect.vMin + layNormal.safeRect.vMax) / 2;
+
+    const tb0 = layNormal.textBounds!;
+    const tb1 = layFlipped.textBounds!;
+    expect((tb0.uMin + tb0.uMax) / 2 + (tb1.uMin + tb1.uMax) / 2).toBeCloseTo(2 * cu, 4);
+    expect((tb0.vMin + tb0.vMax) / 2 + (tb1.vMin + tb1.vMax) / 2).toBeCloseTo(2 * cv, 4);
+
+    expect(layFlipped.symbols.length).toBe(layNormal.symbols.length);
+    for (let i = 0; i < layNormal.symbols.length; i++) {
+      expect(layNormal.symbols[i].cx + layFlipped.symbols[i].cx).toBeCloseTo(2 * cu, 4);
+      expect(layNormal.symbols[i].cy + layFlipped.symbols[i].cy).toBeCloseTo(2 * cv, 4);
+    }
+
+    const resFlipped = imprintDeckbox(model, flippedCfg, font);
+    expect(checkMeshWatertight(resFlipped.lid)).toMatchObject({
+      watertight: true,
+      boundaryEdges: 0,
+      nonManifoldEdges: 0,
+      inconsistentWindingEdges: 0,
+      components: 1,
+    });
+    expect(resFlipped.stats.warnings.filter((w) => /scaled|could not|touches/i.test(w))).toEqual([]);
+  });
+
+  it('assembled view: Base at z=0 centered, Lid on top, Latch on -X clasp side, winding preserved', () => {
+    const items = buildAssembledTransforms(result);
+    expect(items.map((it) => it.name)).toEqual(['Base', 'Lid', 'Latch']);
+    const [base, lid, latch] = items;
+    const bb = items.map((it) => bbox(it.mesh, it.tx, it.ty, it.tz));
+    console.log(
+      id,
+      'assembled:',
+      items
+        .map(
+          (it, i) =>
+            `${it.name}[x:${bb[i].minX.toFixed(1)}..${bb[i].maxX.toFixed(1)},y:${bb[i].minY.toFixed(1)}..${bb[i].maxY.toFixed(1)},z:${bb[i].minZ.toFixed(1)}..${bb[i].maxZ.toFixed(1)}]`,
+        )
+        .join(' '),
+    );
+    // Base rests at z=0, centered at X=0, Y=0
+    expect(bb[0].minZ).toBeCloseTo(0, 3);
+    expect((bb[0].minX + bb[0].maxX) / 2).toBeCloseTo(0, 2);
+    expect((bb[0].minY + bb[0].maxY) / 2).toBeCloseTo(0, 2);
+    // Lid sits on top of Base rim (overlapping slightly at hinge/lip, outer face above Base)
+    expect(bb[1].maxZ).toBeGreaterThan(bb[0].maxZ);
+    expect(bb[1].minZ).toBeLessThan(bb[0].maxZ);
+    expect((bb[1].minX + bb[1].maxX) / 2).toBeCloseTo(0, 2);
+    // Latch sits on -X clasp side
+    const latchCenterX = (bb[2].minX + bb[2].maxX) / 2;
+    expect(latchCenterX).toBeLessThan(-75);
+    expect(bb[2].minZ).toBeGreaterThan(30);
+    expect(bb[2].maxZ).toBeLessThan(bb[1].maxZ + 5);
+    // Topology / winding preserved
+    items.forEach((it, i) => {
+      const src = [model.base, result.lid, model.latch][i];
+      const rep = checkMeshWatertight(it.mesh);
+      expect(rep).toMatchObject({ boundaryEdges: 0, inconsistentWindingEdges: 0 });
+      expect(rep.nonManifoldEdges).toBe(checkMeshWatertight(src).nonManifoldEdges);
+      if (i < 2) expect(rep.watertight).toBe(true);
+    });
   });
 });

@@ -5,6 +5,7 @@ export {
   exportBatchGeometryOnly3MF,
   exportBatchBundle,
   buildPrintPlateTransforms,
+  buildAssembledTransforms,
 } from './export-3mf';
 export type { PlateItem, BatchExportEntry, BatchBundleOptions } from './export-3mf';
 export { checkMeshWatertight } from './mesh-check';

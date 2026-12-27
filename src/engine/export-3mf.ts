@@ -100,6 +100,70 @@ export function buildPrintPlateTransforms(result: PaintedDeckboxResult): PlateIt
   });
 }
 
+const LID_ASSEMBLED_ROT: Rot = (x, y, z) => [x, -y, -z];
+const ONE_LATCH_ASSEMBLED_ROT: Rot = (x, y, z) => [x, z, -y];
+
+function negXSliceStats(mesh: IndexedMesh, xThreshold: number) {
+  const v = mesh.vertices;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let found = false;
+  for (let i = 0; i < v.length; i += 3) {
+    if (v[i] <= xThreshold) {
+      found = true;
+      if (v[i + 1] < minY) minY = v[i + 1];
+      if (v[i + 1] > maxY) maxY = v[i + 1];
+      if (v[i + 2] < minZ) minZ = v[i + 2];
+      if (v[i + 2] > maxZ) maxZ = v[i + 2];
+    }
+  }
+  return found ? { minY, maxY, minZ, maxZ } : null;
+}
+
+/**
+ * Assemble Base, Lid, and Latch into a closed deckbox centered around X=0, Y=0
+ * with Base resting at z = 0, Lid flipped 180 deg about X so the painted top face
+ * faces +Z, and Latch seated vertically on the -X clasp side.
+ * All rotations are proper (det = +1) and baked into the returned meshes.
+ */
+export function buildAssembledTransforms(result: PaintedDeckboxResult): PlateItem[] {
+  const baseRot = PRINT_ORIENTATIONS[result.modelId]?.Base;
+  const baseMesh = baseRot ? rotateMesh(result.base, baseRot) : result.base;
+  const baseB = bounds(baseMesh);
+  const baseTx = round(-(baseB.minX + baseB.maxX) / 2);
+  const baseTy = round(-(baseB.minY + baseB.maxY) / 2);
+  const baseTz = round(-baseB.minZ);
+
+  const lidMesh = rotateMesh(result.lid, LID_ASSEMBLED_ROT);
+  const lidB = bounds(lidMesh);
+  const lidTx = round(-(lidB.minX + lidB.maxX) / 2);
+  const lidTy = round(-(lidB.minY + lidB.maxY) / 2);
+  // Base top rim sits 5 mm below baseB.maxZ (hinge ear top); Lid bottom rim sits 5 mm above lidB.minZ.
+  const lidTz = round(baseTz + (baseB.maxZ - 5.0) - (lidB.minZ + 5.0));
+
+  const isPro = result.modelId.startsWith('snapbox-pro');
+  const latchMesh = isPro ? result.latch : rotateMesh(result.latch, ONE_LATCH_ASSEMBLED_ROT);
+  const latchB = bounds(latchMesh);
+
+  const baseNegX = negXSliceStats(baseMesh, baseB.minX + 6.5);
+  const lidNegX = negXSliceStats(lidMesh, lidB.minX + 6.5);
+  const claspCenterY = baseNegX ? (baseNegX.minY + baseNegX.maxY) / 2 + baseTy : 0;
+  const claspMinZ = baseNegX ? baseNegX.minZ + baseTz : baseTz + baseB.maxZ - 24;
+  const claspMaxZ = lidNegX ? lidNegX.maxZ + lidTz : lidTz + lidB.maxZ - 5;
+
+  const latchTx = round(baseB.minX + baseTx + 1.0 - (latchB.minX + latchB.maxX) / 2);
+  const latchTy = round(claspCenterY - (latchB.minY + latchB.maxY) / 2);
+  const latchTz = round((claspMinZ + claspMaxZ) / 2 - (latchB.minZ + latchB.maxZ) / 2);
+
+  return [
+    { name: 'Base', mesh: baseMesh, tx: baseTx, ty: baseTy, tz: baseTz },
+    { name: 'Lid', mesh: lidMesh, tx: lidTx, ty: lidTy, tz: lidTz },
+    { name: 'Latch', mesh: latchMesh, tx: latchTx, ty: latchTy, tz: latchTz },
+  ];
+}
+
 function round(n: number) {
   return Math.round(n * 10000) / 10000;
 }

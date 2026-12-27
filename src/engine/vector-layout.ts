@@ -657,12 +657,40 @@ export function layoutLidArtwork(
     }
   }
 
+  let finalText = text;
+  let finalSymbols = symbols;
+  let finalSymbolBounds = symbolBounds;
+
+  if (config.flipLid180) {
+    const centerU = (safe.uMin + safe.uMax) / 2;
+    const flipPt = (u: number, v: number): [number, number] => [2 * centerU - u, 2 * centerV - v];
+    finalText = transformMultiPolygon(text, flipPt);
+    finalSymbols = symbols.map((s) => {
+      const [fcx, fcy] = flipPt(s.cx, s.cy);
+      return {
+        ...s,
+        cx: fcx,
+        cy: fcy,
+        badge: transformMultiPolygon(s.badge, flipPt),
+        icon: transformMultiPolygon(s.icon, flipPt),
+      };
+    });
+    if (symbolBounds) {
+      finalSymbolBounds = {
+        uMin: 2 * centerU - symbolBounds.uMax,
+        uMax: 2 * centerU - symbolBounds.uMin,
+        vMin: 2 * centerV - symbolBounds.vMax,
+        vMax: 2 * centerV - symbolBounds.vMin,
+      };
+    }
+  }
+
   return {
     safeRect: safe,
-    text,
-    textBounds: multiPolygonBounds(text),
-    symbols,
-    symbolBounds,
+    text: finalText,
+    textBounds: multiPolygonBounds(finalText),
+    symbols: finalSymbols,
+    symbolBounds: finalSymbolBounds,
     fontSizeMm: fontSize,
     warnings,
   };

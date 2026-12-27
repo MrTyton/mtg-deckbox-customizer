@@ -9,7 +9,8 @@ interface HeaderBarProps {
   busy: boolean;
   exporting: boolean;
   onExport: () => void;
-  batchCount: number;
+  selectedBatchCount: number;
+  savedCount: number;
   batchOpen: boolean;
   onAddToBatch: () => void;
   onToggleBatch: () => void;
@@ -20,7 +21,8 @@ export default function HeaderBar({
   busy,
   exporting,
   onExport,
-  batchCount,
+  selectedBatchCount,
+  savedCount,
   batchOpen,
   onAddToBatch,
   onToggleBatch,
@@ -86,10 +88,10 @@ export default function HeaderBar({
             {tris.toLocaleString()} tris · {colors} colors
           </span>
         )}
-        {batchCount > 0 && (
+        {savedCount > 0 && (
           <button type="button" className={`btn batch-toggle${batchOpen ? ' active' : ''}`} onClick={onToggleBatch}>
             <Layers size={15} />
-            Batch ({batchCount})
+            Batch ({selectedBatchCount}/{savedCount})
           </button>
         )}
         <button type="button" className="btn add-batch-btn" disabled={!result || busy} onClick={onAddToBatch}>

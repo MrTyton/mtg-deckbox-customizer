@@ -4,8 +4,14 @@ import ControlsPanel from './components/ControlsPanel';
 import DeckboxViewport from './components/DeckboxViewport';
 import HeaderBar from './components/HeaderBar';
 import BatchPanel from './components/BatchPanel';
-import { buildChecklist, cloneConfig, boxLabel, makeBatchItem, newBatchId } from './components/batchUtils';
-import type { BatchItem } from './components/batchUtils';
+import { buildChecklist, cloneConfig, collectColors, boxLabel } from './components/batchUtils';
+import {
+  configsMatch,
+  createSavedBoxEntry,
+  loadSavedBoxes,
+  saveSavedBoxes,
+} from './data/savedBoxes';
+import type { SavedDeckbox } from './data/savedBoxes';
 import type { ScryfallCardSummary } from './data/scryfall';
 import { renderBatchSummaryPng } from './components/batchSummaryImage';
 import type { SummaryItem } from './components/batchSummaryImage';
@@ -37,6 +43,7 @@ const DEFAULT_CONFIG: DeckboxConfig = {
   fontSizeMm: 9,
   autoFitText: true,
   singleLineText: false,
+  flipLid180: false,
   symbols: [createManaSymbolSpec('W'), createManaSymbolSpec('U'), createManaSymbolSpec('B')],
   symbolLayout: 'inverted-triangle',
   symbolDiameterMm: 16,
@@ -83,9 +90,16 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [errorDismissed, setErrorDismissed] = useState(false);
-  const [batch, setBatch] = useState<BatchItem[]>([]);
+  const [savedBoxes, setSavedBoxes] = useState<SavedDeckbox[]>(() => loadSavedBoxes());
+  const [selectedBatchIds, setSelectedBatchIds] = useState<Set<string>>(() => new Set(savedBoxes.map((b) => b.id)));
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
+
+  const customFontBuffersById = useRef(new Map<string, ArrayBuffer>());
+
+  useEffect(() => {
+    saveSavedBoxes(savedBoxes);
+  }, [savedBoxes]);
 
   const modelCache = useRef(new Map<DeckboxModelId, DeckboxModelData>());
   const fontCache = useRef(new Map<string, Promise<Font>>());
@@ -202,6 +216,20 @@ export default function App() {
       const name = sanitizeName(config.text);
       const bytes = exportGeometryOnly3MF(result, name);
       downloadBytes(bytes, `${name}.3mf`, 'model/3mf');
+      // Auto-save exported box if not already present with identical config
+      const candidate = createSavedBoxEntry(config, customFontName, collectColors(config));
+      const alreadySaved = savedBoxes.some((b) => configsMatch(b.config, candidate.config));
+      if (!alreadySaved) {
+        if (config.customFontBuffer) {
+          customFontBuffersById.current.set(candidate.id, config.customFontBuffer);
+        }
+        setSavedBoxes((prev) => [...prev, candidate]);
+        setSelectedBatchIds((prev) => {
+          const next = new Set(prev);
+          next.add(candidate.id);
+          return next;
+        });
+      }
       showToast(`Exported ${name}.3mf · ${(bytes.byteLength / 1024).toFixed(0)} KB`);
     } catch (e) {
       console.error(e);
@@ -210,7 +238,7 @@ export default function App() {
     } finally {
       setExporting(false);
     }
-  }, [result, config.text, showToast]);
+  }, [result, config, customFontName, savedBoxes, showToast]);
 
   const handleSelectCard = useCallback(
     (card: ScryfallCardSummary) => {
@@ -225,38 +253,104 @@ export default function App() {
     [showToast],
   );
 
-  // ---- batch queue ----
+  // ---- saved & batch queue ----
   const addToBatch = useCallback(() => {
-    setBatch((b) => [...b, makeBatchItem(config, customFontName)]);
+    const entry = createSavedBoxEntry(config, customFontName, collectColors(config));
+    if (config.customFontBuffer) {
+      customFontBuffersById.current.set(entry.id, config.customFontBuffer);
+    }
+    setSavedBoxes((b) => [...b, entry]);
+    setSelectedBatchIds((prev) => {
+      const next = new Set(prev);
+      next.add(entry.id);
+      return next;
+    });
     setBatchOpen(true);
-    showToast('Added to batch');
+    showToast('Saved & added to batch');
   }, [config, customFontName, showToast]);
+
+  const toggleSelectBatch = useCallback((id: string) => {
+    setSelectedBatchIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const selectAllBatch = useCallback(() => {
+    setSelectedBatchIds(new Set(savedBoxes.map((b) => b.id)));
+  }, [savedBoxes]);
+
+  const selectNoneBatch = useCallback(() => {
+    setSelectedBatchIds(new Set());
+  }, []);
 
   const loadFromBatch = useCallback(
     (id: string) => {
-      const item = batch.find((b) => b.id === id);
+      const item = savedBoxes.find((b) => b.id === id);
       if (!item) return;
       const cfg = cloneConfig(item.config);
+      const memBuf = customFontBuffersById.current.get(item.id);
+      if (cfg.fontId === 'custom') {
+        if (memBuf) {
+          cfg.customFontBuffer = memBuf;
+          setCustomFontName(item.customFontName);
+        } else {
+          cfg.fontId = DEFAULT_CONFIG.fontId;
+          setCustomFontName(null);
+          showToast(
+            item.customFontName
+              ? `Loaded box (re-upload custom font "${item.customFontName}" to restore it)`
+              : 'Loaded box into the editor',
+          );
+          setConfig(cfg);
+          setLidLinked(cfg.lidColor.toUpperCase() === cfg.caseColor.toUpperCase());
+          return;
+        }
+      } else {
+        setCustomFontName(item.customFontName);
+      }
       setConfig(cfg);
       setLidLinked(cfg.lidColor.toUpperCase() === cfg.caseColor.toUpperCase());
-      setCustomFontName(item.customFontName);
       showToast('Loaded box into the editor');
     },
-    [batch, showToast],
+    [savedBoxes, showToast],
   );
 
   const duplicateInBatch = useCallback((id: string) => {
-    setBatch((b) => {
+    setSavedBoxes((b) => {
       const i = b.findIndex((x) => x.id === id);
       if (i < 0) return b;
-      const copy: BatchItem = { ...b[i], id: newBatchId(), config: cloneConfig(b[i].config), colors: [...b[i].colors] };
+      const src = b[i];
+      const copy = createSavedBoxEntry(src.config, src.customFontName, [...src.colors]);
+      const buf = customFontBuffersById.current.get(src.id);
+      if (buf) customFontBuffersById.current.set(copy.id, buf);
+      setSelectedBatchIds((prev) => {
+        if (!prev.has(src.id)) return prev;
+        const next = new Set(prev);
+        next.add(copy.id);
+        return next;
+      });
       return [...b.slice(0, i + 1), copy, ...b.slice(i + 1)];
     });
   }, []);
 
-  const removeFromBatch = useCallback((id: string) => setBatch((b) => b.filter((x) => x.id !== id)), []);
+  const removeFromBatch = useCallback((id: string) => {
+    customFontBuffersById.current.delete(id);
+    setSavedBoxes((b) => b.filter((x) => x.id !== id));
+    setSelectedBatchIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
   const clearBatch = useCallback(() => {
-    setBatch([]);
+    customFontBuffersById.current.clear();
+    setSavedBoxes([]);
+    setSelectedBatchIds(new Set());
     setBatchOpen(false);
   }, []);
 
@@ -270,8 +364,8 @@ export default function App() {
 
   const runBatchExport = useCallback(
     async (kind: '3mf' | 'zip' | 'png') => {
-      if (batch.length === 0 || batchProgress !== null) return;
-      const items = batch;
+      const items = savedBoxes.filter((b) => selectedBatchIds.has(b.id));
+      if (items.length === 0 || batchProgress !== null) return;
       const yieldToUi = () => new Promise<void>((r) => window.setTimeout(r, 0));
       try {
         const entries: BatchExportEntry[] = [];
@@ -279,14 +373,27 @@ export default function App() {
         for (let i = 0; i < items.length; i++) {
           setBatchProgress(`Exporting ${i + 1}/${items.length}…`);
           await yieldToUi();
-          const cfg = items[i].config;
+          const item = items[i];
+          const memBuf = customFontBuffersById.current.get(item.id);
+          const cfg: DeckboxConfig = cloneConfig(item.config);
+          if (cfg.fontId === 'custom') {
+            if (memBuf) {
+              cfg.customFontBuffer = memBuf;
+            } else {
+              cfg.fontId = DEFAULT_CONFIG.fontId;
+            }
+          }
           const [m, font] = await Promise.all([
             getModel(cfg.modelId),
             getFont(cfg.fontId, cfg.fontId === 'custom' ? cfg.customFontBuffer : undefined),
           ]);
           const res = imprintDeckbox(m, cfg, font);
-          entries.push({ label: boxLabel(items[i], i), result: res });
-          summaryItems.push({ config: cfg, customFontName: items[i].customFontName, result: res });
+          entries.push({ label: boxLabel(item, i), result: res });
+          summaryItems.push({
+            config: cfg,
+            customFontName: cfg.fontId === 'custom' ? item.customFontName : null,
+            result: res,
+          });
         }
         const n = items.length;
         if (kind === 'png') {
@@ -324,7 +431,12 @@ export default function App() {
         setBatchProgress(null);
       }
     },
-    [batch, batchProgress, getModel, getFont, showToast],
+    [savedBoxes, selectedBatchIds, batchProgress, getModel, getFont, showToast],
+  );
+
+  const selectedBatchCount = useMemo(
+    () => savedBoxes.reduce((acc, b) => acc + (selectedBatchIds.has(b.id) ? 1 : 0), 0),
+    [savedBoxes, selectedBatchIds],
   );
 
   const warnings = useMemo(() => result?.stats.warnings ?? [], [result]);
@@ -338,7 +450,8 @@ export default function App() {
         busy={busy}
         exporting={exporting}
         onExport={handleExport}
-        batchCount={batch.length}
+        selectedBatchCount={selectedBatchCount}
+        savedCount={savedBoxes.length}
         batchOpen={batchOpen}
         onAddToBatch={addToBatch}
         onToggleBatch={() => setBatchOpen((o) => !o)}
@@ -384,12 +497,16 @@ export default function App() {
               busyLabel={modelLoading ? 'Loading model…' : result ? 'Imprinting artwork…' : 'Preparing…'}
             />
           </div>
-          {batch.length > 0 && (
+          {savedBoxes.length > 0 && (
             <BatchPanel
-              items={batch}
+              items={savedBoxes}
+              selectedIds={selectedBatchIds}
               open={batchOpen}
               progress={batchProgress}
               onToggle={() => setBatchOpen((o) => !o)}
+              onToggleSelect={toggleSelectBatch}
+              onSelectAll={selectAllBatch}
+              onSelectNone={selectNoneBatch}
               onLoad={loadFromBatch}
               onDuplicate={duplicateInBatch}
               onRemove={removeFromBatch}

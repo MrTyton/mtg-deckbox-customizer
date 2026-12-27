@@ -4,7 +4,8 @@ import type { DeckboxConfig } from '../engine';
 
 export interface BatchItem {
   id: string;
-  config: DeckboxConfig;
+  savedAt?: number;
+  config: Omit<DeckboxConfig, 'customFontBuffer'> & { customFontBuffer?: ArrayBuffer };
   customFontName: string | null;
   /** Deduplicated uppercase #RRGGBB colours used by this box (case, lid, clasp, text, every pip) */
   colors: string[];
@@ -24,11 +25,11 @@ export function newBatchId(): string {
   return `box-${Date.now().toString(36)}-${counter}`;
 }
 
-export function cloneConfig(c: DeckboxConfig): DeckboxConfig {
+export function cloneConfig(c: Omit<DeckboxConfig, 'customFontBuffer'> & { customFontBuffer?: ArrayBuffer }): DeckboxConfig {
   return { ...c, symbols: c.symbols.map((s) => ({ ...s })) };
 }
 
-export function collectColors(c: DeckboxConfig): string[] {
+export function collectColors(c: Omit<DeckboxConfig, 'customFontBuffer'>): string[] {
   const set = new Set<string>();
   const add = (h: string) => set.add(h.toUpperCase());
   add(c.caseColor);
@@ -100,7 +101,7 @@ export function buildChecklist(items: BatchItem[]): string {
       return `${f.name} (${f.material})`;
     };
     lines.push(`${i + 1}. ${boxLabel(item, i)}`);
-    lines.push(`   Model:   ${modelLongName(c.modelId)}`);
+    lines.push(`   Model:   ${modelLongName(c.modelId)}${c.flipLid180 ? ' [Flipped 180°]' : ''}`);
     lines.push(`   Mana:    ${c.symbols.length ? c.symbols.map((s) => s.code).join(' ') : '(none)'}  [${c.symbolLayout}, ${c.symbolSide}]`);
     lines.push(`   Case:    ${name(c.caseColor)}`);
     if (c.lidColor.toUpperCase() !== c.caseColor.toUpperCase()) lines.push(`   Lid:     ${name(c.lidColor)}`);

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Loader2, Grid3x3, Box, ScanLine, Maximize2 } from 'lucide-react';
-import { buildPrintPlateTransforms } from '../engine';
+import { Loader2, Grid3x3, Box, Package, ScanLine, Maximize2 } from 'lucide-react';
+import { buildAssembledTransforms, buildPrintPlateTransforms } from '../engine';
 import type { IndexedMesh, PaintedDeckboxResult } from '../engine';
 
-export type ViewId = 'lid' | '3d' | 'plate';
+export type ViewId = 'lid' | 'assembled' | '3d' | 'plate';
 
 interface DeckboxViewportProps {
   result: PaintedDeckboxResult | null;
@@ -63,6 +63,9 @@ interface Ctx {
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
   lidGroup: THREE.Group;
+  assembledRoot: THREE.Group;
+  assembledGroup: THREE.Group;
+  assembledGrid: THREE.GridHelper;
   plateGroup: THREE.Group;
   grid: THREE.GridHelper;
   material: THREE.MeshStandardMaterial;
@@ -151,7 +154,20 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
     const lidGroup = new THREE.Group();
     const plateGroup = new THREE.Group();
     plateGroup.visible = false;
-    scene.add(lidGroup, plateGroup);
+
+    // Assembled box rotated -90° about X so model +Z (up) aligns with scene +Y for natural OrbitControls,
+    // and model -Y (Card Window) faces +Z toward the viewer.
+    const assembledRoot = new THREE.Group();
+    assembledRoot.visible = false;
+    const assembledGroup = new THREE.Group();
+    assembledGroup.rotation.x = -Math.PI / 2;
+    const assembledGrid = new THREE.GridHelper(260, 26, 0x3a3a54, 0x20202e);
+    assembledGrid.position.set(0, -0.05, 0);
+    (assembledGrid.material as THREE.Material).transparent = true;
+    (assembledGrid.material as THREE.Material).opacity = 0.55;
+    assembledRoot.add(assembledGroup, assembledGrid);
+
+    scene.add(lidGroup, assembledRoot, plateGroup);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -167,6 +183,9 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
       camera,
       controls,
       lidGroup,
+      assembledRoot,
+      assembledGroup,
+      assembledGrid,
       plateGroup,
       grid,
       material,
@@ -215,6 +234,8 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
       material.dispose();
       grid.geometry.dispose();
       (grid.material as THREE.Material).dispose();
+      assembledGrid.geometry.dispose();
+      (assembledGrid.material as THREE.Material).dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
@@ -246,6 +267,19 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
       const d = Math.max(fitDistance(size.x * 1.12, size.y * 1.12, aspect), 60);
       toTarget = new THREE.Vector3(c.x, c.y, lidBox.min.z);
       toPos = new THREE.Vector3(c.x, c.y, lidBox.min.z - d);
+    } else if (id === 'assembled') {
+      // Box is in assembledRoot with model +Z -> scene +Y and model -Y (Card Window) -> scene +Z.
+      const box = new THREE.Box3();
+      ctx.assembledGroup.updateMatrixWorld(true);
+      box.setFromObject(ctx.assembledGroup);
+      if (box.isEmpty()) box.set(new THREE.Vector3(-85, 0, -28), new THREE.Vector3(85, 100, 28));
+      const s = box.getSize(new THREE.Vector3());
+      const ac = box.getCenter(new THREE.Vector3());
+      const d = Math.max(fitDistance(s.x * 1.28, s.y * 1.65, aspect), 230);
+      toTarget = new THREE.Vector3(ac.x, ac.y, ac.z);
+      // Front-top 3/4 view from the Card Window (+Z scene = -Y model) with slight -X angle to show the clasp
+      const dir = new THREE.Vector3(-0.22, 0.64, 0.74).normalize();
+      toPos = toTarget.clone().addScaledVector(dir, d);
     } else if (id === '3d') {
       const d = Math.max(fitDistance(size.x * 1.35, size.y * 1.35, aspect), 90);
       toTarget = new THREE.Vector3(c.x, c.y, c.z);
@@ -284,15 +318,18 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
     }
   };
 
+  const syncVisibility = (ctx: Ctx, id: ViewId) => {
+    ctx.lidGroup.visible = id === 'lid' || id === '3d';
+    ctx.assembledRoot.visible = id === 'assembled';
+    ctx.plateGroup.visible = id === 'plate';
+    ctx.grid.visible = id === 'plate';
+  };
+
   const changeView = (id: ViewId) => {
     viewRef.current = id;
     setView(id);
     const ctx = ctxRef.current;
-    if (ctx) {
-      ctx.plateGroup.visible = id === 'plate';
-      ctx.grid.visible = id === 'plate';
-      ctx.lidGroup.visible = id !== 'plate';
-    }
+    if (ctx) syncVisibility(ctx, id);
     applyView(id, true);
   };
 
@@ -304,11 +341,25 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
     for (const g of ctx.geometries) g.dispose();
     ctx.geometries = [];
     ctx.lidGroup.clear();
+    ctx.assembledGroup.clear();
     ctx.plateGroup.clear();
 
     const lidGeo = meshToGeometry(result.lid, result.palette);
     ctx.geometries.push(lidGeo);
     ctx.lidGroup.add(new THREE.Mesh(lidGeo, ctx.material));
+
+    try {
+      for (const item of buildAssembledTransforms(result)) {
+        const g = meshToGeometry(item.mesh, result.palette);
+        ctx.geometries.push(g);
+        const m = new THREE.Mesh(g, ctx.material);
+        m.name = item.name;
+        m.position.set(item.tx, item.ty, item.tz);
+        ctx.assembledGroup.add(m);
+      }
+    } catch (e) {
+      console.warn('Could not build assembled preview', e);
+    }
 
     try {
       for (const item of buildPrintPlateTransforms(result)) {
@@ -324,9 +375,7 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
     }
 
     const id = viewRef.current;
-    ctx.plateGroup.visible = id === 'plate';
-    ctx.grid.visible = id === 'plate';
-    ctx.lidGroup.visible = id !== 'plate';
+    syncVisibility(ctx, id);
     if (needsFitRef.current || lastModelRef.current !== result.modelId) {
       needsFitRef.current = false;
       lastModelRef.current = result.modelId;
@@ -336,6 +385,7 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
 
   const views: Array<{ id: ViewId; label: string; icon: JSX.Element }> = [
     { id: 'lid', label: 'Lid Top', icon: <ScanLine size={15} /> },
+    { id: 'assembled', label: 'Assembled', icon: <Package size={15} /> },
     { id: '3d', label: '3D View', icon: <Box size={15} /> },
     { id: 'plate', label: 'Print Plate', icon: <Grid3x3 size={15} /> },
   ];
