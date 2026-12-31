@@ -151,7 +151,10 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
       metalness: 0.05,
     });
 
+    // Rotate lidGroup 180° about Z so default (flipLid180: false, +X right / -Y up on raw -Z face)
+    // displays upright and left-to-right in Lid Top & 3D View while keeping camera.up = (0, 1, 0) for OrbitControls.
     const lidGroup = new THREE.Group();
+    lidGroup.rotation.z = Math.PI;
     const plateGroup = new THREE.Group();
     plateGroup.visible = false;
 
@@ -250,10 +253,9 @@ export default function DeckboxViewport({ result, busy, busyLabel }: DeckboxView
     if (!ctx || !host) return;
     const aspect = (host.clientWidth || 1) / (host.clientHeight || 1);
     const lidBox = new THREE.Box3();
-    const lidMesh = ctx.lidGroup.children[0] as THREE.Mesh | undefined;
-    if (lidMesh) {
-      lidMesh.geometry.computeBoundingBox();
-      lidBox.copy(lidMesh.geometry.boundingBox!);
+    ctx.lidGroup.updateMatrixWorld(true);
+    if (ctx.lidGroup.children.length > 0) {
+      lidBox.setFromObject(ctx.lidGroup);
     } else {
       lidBox.set(new THREE.Vector3(-50, -50, -12.5), new THREE.Vector3(50, 50, 0));
     }

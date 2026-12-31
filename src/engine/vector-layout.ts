@@ -710,7 +710,9 @@ export function layoutLidArtwork(
   let finalSymbols = symbols;
   let finalSymbolBounds = symbolBounds;
 
-  if (config.flipLid180) {
+  // Default (flipLid180 === false) rotates 180 deg so artwork faces the -Y Commander Card Window
+  // upright and left-to-right when the lid is closed on the base (+X right, -Y up on raw -Z face).
+  if (!config.flipLid180) {
     const centerU = (safe.uMin + safe.uMax) / 2;
     const flipPt = (u: number, v: number): [number, number] => [2 * centerU - u, 2 * centerV - v];
     finalText = transformMultiPolygon(text, flipPt);

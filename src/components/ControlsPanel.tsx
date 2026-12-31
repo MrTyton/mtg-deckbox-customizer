@@ -336,7 +336,7 @@ export default function ControlsPanel({
           <Toggle
             checked={Boolean(config.flipLid180)}
             onChange={(v) => onChange({ flipLid180: v })}
-            label="Flip lid 180° (face card window)"
+            label="Flip lid 180° (away from card window)"
           />
           <Slider
             label="Font size"

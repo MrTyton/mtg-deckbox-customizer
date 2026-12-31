@@ -77,7 +77,7 @@ function fontName(item: SummaryItem): string {
   return FONT_OPTIONS.find((f) => f.id === item.config.fontId)?.name ?? item.config.fontId;
 }
 
-/** Draw the imprinted lid's flat outer face in viewer space (u = -x, v = +y => text reads L→R, upright). */
+/** Draw the imprinted lid's flat outer face in viewer space (u = +x, v = -y => default flipLid180=false reads L→R, upright). */
 function drawLidPreview(
   ctx: CanvasRenderingContext2D,
   result: PaintedDeckboxResult,
@@ -122,8 +122,8 @@ function drawLidPreview(
     if (nz >= 0) continue;
     tris.push(t);
     for (const o of [a, b, c]) {
-      const u = -V[o];
-      const v = V[o + 1];
+      const u = V[o];
+      const v = -V[o + 1];
       if (u < minU) minU = u;
       if (u > maxU) maxU = u;
       if (v < minV) minV = v;
@@ -135,8 +135,8 @@ function drawLidPreview(
     const s = Math.min((w - pad * 2) / (maxU - minU), (h - pad * 2) / (maxV - minV));
     const ox = x + (w - (maxU - minU) * s) / 2;
     const oy = y + (h - (maxV - minV) * s) / 2;
-    const px = (wx: number) => ox + (-wx - minU) * s;
-    const py = (wy: number) => oy + (maxV - wy) * s;
+    const px = (wx: number) => ox + (wx - minU) * s;
+    const py = (wy: number) => oy + (maxV + wy) * s;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 0.7;
     for (const t of tris) {

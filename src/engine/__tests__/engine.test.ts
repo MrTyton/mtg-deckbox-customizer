@@ -206,24 +206,30 @@ describe('orientation', () => {
   const model = loadModel('snapbox-one.json');
   const Lcfg = cfg(model.id, 'L', BLACK, MAGENTA, [], { autoFitText: true });
 
-  it('viewer-space text is upright and reads left-to-right', () => {
-    const layout = layoutLidArtwork(Lcfg, font, model.lidFace);
-    const b = layout.textBounds!;
-    expect(b).toBeTruthy();
-    // 'L': foot at bottom extends to the right => bottom points have larger u than top points
-    const mean = (pred: (v: number) => boolean) => {
+  it('default (flipLid180=false) faces the -Y card window upright and L-to-R; flipLid180=true flips 180 deg', () => {
+    const layoutDefault = layoutLidArtwork(Lcfg, font, model.lidFace);
+    const layoutFlipped = layoutLidArtwork({ ...Lcfg, flipLid180: true }, font, model.lidFace);
+    const meanU = (lay: ReturnType<typeof layoutLidArtwork>, pred: (v: number) => boolean) => {
       let s = 0;
       let n = 0;
-      for (const poly of layout.text) for (const p of poly[0]) if (pred(p[1])) { s += p[0]; n++; }
+      for (const poly of lay.text) for (const p of poly[0]) if (pred(p[1])) { s += p[0]; n++; }
       return s / n;
     };
-    const h = b.vMax - b.vMin;
-    const bottom = mean((v) => v < b.vMin + 0.2 * h);
-    const top = mean((v) => v > b.vMax - 0.2 * h);
-    expect(bottom).toBeGreaterThan(top + 1);
+    // Default (flipLid180=false): rotated 180 deg in viewer (u,v) so foot of 'L' is at high v extending toward -u (+worldX)
+    const b0 = layoutDefault.textBounds!;
+    const h0 = b0.vMax - b0.vMin;
+    expect(meanU(layoutDefault, (v) => v > b0.vMax - 0.2 * h0)).toBeLessThan(
+      meanU(layoutDefault, (v) => v < b0.vMin + 0.2 * h0) - 1,
+    );
+    // Flipped (flipLid180=true): unrotated in viewer (u,v) so foot of 'L' is at low v extending toward +u (-worldX)
+    const b1 = layoutFlipped.textBounds!;
+    const h1 = b1.vMax - b1.vMin;
+    expect(meanU(layoutFlipped, (v) => v < b1.vMin + 0.2 * h1)).toBeGreaterThan(
+      meanU(layoutFlipped, (v) => v > b1.vMax - 0.2 * h1) + 1,
+    );
   });
 
-  it('on the lid mesh the same glyph is mirrored in world X (worldX = -u)', () => {
+  it('on the lid mesh default (flipLid180=false) has L foot at +worldY extending toward +worldX (upright from -Y card window)', () => {
     const result = imprintDeckbox(model, Lcfg, font);
     const magentaIdx = result.palette.indexOf(MAGENTA);
     const v = result.lid.vertices;
@@ -247,24 +253,30 @@ describe('orientation', () => {
       const sel = cs.filter((p) => pred(p[1]));
       return sel.reduce((s, p) => s + p[0], 0) / sel.length;
     };
-    // viewer 'L' foot points to +u == -worldX
-    expect(m((y) => y < minY + 0.2 * h)).toBeLessThan(m((y) => y > maxY - 0.2 * h) - 1);
+    // Default (facing -Y card window): high raw worldY (= bottom when lid flipped 180° about X) extends toward +worldX (right)
+    expect(m((y) => y > maxY - 0.2 * h)).toBeGreaterThan(m((y) => y < minY + 0.2 * h) + 1);
   });
 
   it('viewerToWorld maps (u,v) to (-u, v)', () => {
     expect(viewerToWorld(3, 4)).toEqual([-3, 4]);
   });
 
-  it('symbols are placed at chosen side with >=2mm inset; inverted triangle = 2 on top, 1 below', () => {
+  it('symbols are placed at chosen side with >=2mm inset; inverted triangle = 2 on top, 1 below (card-window facing default)', () => {
     const c = cfg(model.id, 'Urza', BLACK, MAGENTA, ['W', 'U', 'B']);
     const L = layoutLidArtwork(c, font, model.lidFace);
-    const ys = L.symbols.map((s) => s.cy);
+    // On raw -Z face with default card-window orientation: -v (+assembledY) is top, +v (-assembledY) is bottom
     expect(L.symbols[0].cy).toBeCloseTo(L.symbols[1].cy, 6);
-    expect(L.symbols[2].cy).toBeLessThan(L.symbols[0].cy);
+    expect(L.symbols[2].cy).toBeGreaterThan(L.symbols[0].cy);
     expect(L.symbols[2].cx).toBeCloseTo((L.symbols[0].cx + L.symbols[1].cx) / 2, 6);
-    void ys;
+    // symbolSide='left' puts symbols at smaller worldX (-cx) on flipLid180=false and larger worldX on flipLid180=true
+    const LFlipped = layoutLidArtwork({ ...c, flipLid180: true }, font, model.lidFace);
+    expect(viewerToWorld(L.symbols[0].cx, L.symbols[0].cy)[0]).toBeLessThan(
+      viewerToWorld(LFlipped.symbols[0].cx, LFlipped.symbols[0].cy)[0],
+    );
     const R = layoutLidArtwork({ ...c, symbolSide: 'right' }, font, model.lidFace);
-    expect(R.symbols[0].cx).toBeGreaterThan(L.symbols[0].cx);
+    expect(viewerToWorld(R.symbols[0].cx, R.symbols[0].cy)[0]).toBeGreaterThan(
+      viewerToWorld(L.symbols[0].cx, L.symbols[0].cy)[0],
+    );
     for (const lay of [L, R]) {
       const sr = lay.safeRect;
       expect(sr.uMin).toBeCloseTo(-model.lidFace.maxX + 2, 6);
@@ -276,7 +288,7 @@ describe('orientation', () => {
       expect(lay.textBounds!.vMax).toBeLessThanOrEqual(sr.vMax + 1e-6);
     }
     // text does not overlap symbols (3mm gap)
-    expect(L.textBounds!.uMin).toBeGreaterThanOrEqual(L.symbolBounds!.uMax + 2.99);
+    expect(L.symbolBounds!.uMin).toBeGreaterThanOrEqual(L.textBounds!.uMax + 2.99);
   });
 });
 
@@ -413,7 +425,7 @@ describe('compact triangle packing & single-line text', () => {
       const tri = lay.symbolBounds!;
       // equilateral row step: height = d + (d+gap)*sqrt(3)/2
       expect(tri.vMax - tri.vMin).toBeCloseTo(16 + (17.5 * Math.sqrt(3)) / 2, 6);
-      expect(lay.symbols[0].cy - lay.symbols[2].cy).toBeCloseTo((17.5 * Math.sqrt(3)) / 2, 6);
+      expect(Math.abs(lay.symbols[0].cy - lay.symbols[2].cy)).toBeCloseTo((17.5 * Math.sqrt(3)) / 2, 6);
       const rep = checkMeshWatertight(result.lid);
       expect(rep).toMatchObject({ watertight: true, boundaryEdges: 0, nonManifoldEdges: 0, inconsistentWindingEdges: 0, components: 1 });
     });
@@ -441,9 +453,9 @@ describe('compact triangle packing & single-line text', () => {
         expect(mid).toBeLessThanOrEqual(sb.vMax + 1e-6);
         expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(h + 1e-6);
       }
-      // fits remaining width beside symbols
-      expect(sb.uMin).toBeGreaterThanOrEqual(single.symbolBounds!.uMax + 2.99);
-      expect(sb.uMax).toBeLessThanOrEqual(single.safeRect.uMax + 1e-6);
+      // fits remaining width beside symbols (default card-window orientation puts left symbols at high u, text at low u)
+      expect(single.symbolBounds!.uMin).toBeGreaterThanOrEqual(sb.uMax + 2.99);
+      expect(sb.uMin).toBeGreaterThanOrEqual(single.safeRect.uMin - 1e-6);
       const result = imprintDeckbox(model, { ...base, singleLineText: true }, font);
       const rep = checkMeshWatertight(result.lid);
       expect(rep).toMatchObject({ watertight: true, boundaryEdges: 0, nonManifoldEdges: 0, inconsistentWindingEdges: 0, components: 1 });
