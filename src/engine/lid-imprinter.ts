@@ -261,18 +261,31 @@ export function buildPaintLayers(
 
   const iconParts: { color: string; mp: ColorMultiPolygon }[] = [];
   const badgeDiscs: ColorMultiPolygon[] = [];
+  const borderDiscs: Array<{ color: string; mp: ColorMultiPolygon } | null> = [];
   const allIcons: ColorPolygon[] = [];
   for (const s of layout.symbols) {
     const icon = toWorld(s.icon);
     for (const p of icon) allIcons.push(p);
     iconParts.push({ color: normalizeHex(s.spec.iconColor), mp: icon });
     badgeDiscs.push(toWorld(s.badge));
+    borderDiscs.push(
+      s.border && s.borderColor
+        ? { color: normalizeHex(s.borderColor), mp: toWorld(s.border) }
+        : null,
+    );
   }
   const iconUnion: ColorMultiPolygon = unionAll(allIcons);
-  const allDiscPolys: ColorPolygon[] = [];
-  for (const d of badgeDiscs) for (const p of d) allDiscPolys.push(p);
-  const discUnion: ColorMultiPolygon = unionAll(allDiscPolys);
+  const allBadgePolys: ColorPolygon[] = [];
+  for (const d of badgeDiscs) for (const p of d) allBadgePolys.push(p);
+  const badgeAndIconUnion: ColorMultiPolygon = unionAll([...allIcons, ...allBadgePolys]);
 
+  const allFootprintPolys: ColorPolygon[] = [...allIcons, ...allBadgePolys];
+  for (const b of borderDiscs) {
+    if (b) for (const p of b.mp) allFootprintPolys.push(p);
+  }
+  const footprintUnion: ColorMultiPolygon = unionAll(allFootprintPolys);
+
+  // Strict painter's order: icon > badge > border > text > lidColor
   const ordered: { color: string; mp: ColorMultiPolygon }[] = [];
   for (const ip of iconParts) ordered.push({ color: ip.color, mp: ip.mp });
   layout.symbols.forEach((s, i) => {
@@ -280,9 +293,15 @@ export function buildPaintLayers(
     if (iconUnion.length > 0) badge = polygonClipping.difference(badge, iconUnion);
     ordered.push({ color: normalizeHex(s.spec.badgeColor), mp: badge });
   });
+  borderDiscs.forEach((bd) => {
+    if (!bd) return;
+    let ring = bd.mp;
+    if (badgeAndIconUnion.length > 0) ring = polygonClipping.difference(ring, badgeAndIconUnion);
+    ordered.push({ color: bd.color, mp: ring });
+  });
   if (layout.text.length > 0) {
     let text = toWorld(layout.text);
-    if (discUnion.length > 0) text = polygonClipping.difference(text, discUnion);
+    if (footprintUnion.length > 0) text = polygonClipping.difference(text, footprintUnion);
     ordered.push({ color: normalizeHex(config.textColor), mp: text });
   }
 

@@ -21,6 +21,7 @@ export { checkMeshWatertight } from './mesh-check';
 export type { WatertightReport } from './mesh-check';
 export {
   layoutLidArtwork,
+  getContrastBorderColor,
   viewerToWorld,
   worldToViewer,
   computeSafeRect,

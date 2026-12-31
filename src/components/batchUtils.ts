@@ -1,5 +1,6 @@
 import { resolveFilament } from './SwatchPicker';
 import { getModelMeta } from '../data/models';
+import { getContrastBorderColor } from '../engine';
 import type { DeckboxConfig } from '../engine';
 
 export interface BatchItem {
@@ -40,6 +41,8 @@ export function collectColors(c: Omit<DeckboxConfig, 'customFontBuffer'>): strin
   for (const s of c.symbols) {
     add(s.badgeColor);
     add(s.iconColor);
+    const border = getContrastBorderColor(c.lidColor, s.badgeColor);
+    if (border) add(border);
   }
   return Array.from(set);
 }

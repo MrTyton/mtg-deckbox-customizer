@@ -9,6 +9,7 @@ import {
   buildPrintPlateTransforms,
   checkMeshWatertight,
   layoutLidArtwork,
+  getContrastBorderColor,
   viewerToWorld,
 } from '../index';
 import type { DeckboxConfig, DeckboxModelData, ManaCode, SerializedDeckboxModel } from '../index';
@@ -448,4 +449,124 @@ describe('compact triangle packing & single-line text', () => {
       expect(rep).toMatchObject({ watertight: true, boundaryEdges: 0, nonManifoldEdges: 0, inconsistentWindingEdges: 0, components: 1 });
     });
   }
+});
+
+describe('auto contrast border when badgeColor matches lidColor', () => {
+  const BLUE = '#0A58CA';
+  const model = loadModel('snapbox-one.json');
+
+  function countFlatFaceColorTris(
+    res: ReturnType<typeof imprintDeckbox>,
+    hex: string,
+    z0: number,
+  ): number {
+    const idx = res.palette.indexOf(hex.toUpperCase());
+    if (idx < 0) return 0;
+    const v = res.lid.vertices;
+    const t = res.lid.triangles;
+    const cols = res.lid.triangleColors!;
+    let count = 0;
+    for (let i = 0; i < cols.length; i++) {
+      if (cols[i] !== idx) continue;
+      const a = t[i * 3];
+      const b = t[i * 3 + 1];
+      const c = t[i * 3 + 2];
+      if (
+        Math.abs(v[a * 3 + 2] - z0) < 0.06 &&
+        Math.abs(v[b * 3 + 2] - z0) < 0.06 &&
+        Math.abs(v[c * 3 + 2] - z0) < 0.06
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  it('getContrastBorderColor returns #FFFFFF for dark match, #000000 for light match, null when different', () => {
+    expect(getContrastBorderColor('#0a58ca', '#0A58CA')).toBe('#FFFFFF');
+    expect(getContrastBorderColor('#000000', '#000000')).toBe('#FFFFFF');
+    expect(getContrastBorderColor('#f7e6c4', '#F7E6C4')).toBe('#000000');
+    expect(getContrastBorderColor('#ffffff', '#FFFFFF')).toBe('#000000');
+    expect(getContrastBorderColor('#000000', '#0A58CA')).toBeNull();
+  });
+
+  it('Blue lid (#0A58CA) + Blue U badge adds #FFFFFF border ring triangles and stays watertight', () => {
+    const c = cfg(model.id, 'Urza, Chief Artificer', BLUE, MAGENTA, ['W', 'U', 'B'], {
+      symbolDiameterMm: 16,
+      symbolGapMm: 1.5,
+      // Give U a non-white icon so any #FFFFFF flat-face triangles come strictly from the border ring
+      symbols: [
+        createManaSymbolSpec('W'),
+        { code: 'U', badgeColor: BLUE, iconColor: MAGENTA },
+        createManaSymbolSpec('B'),
+      ],
+    });
+    const lay = layoutLidArtwork(c, font, model.lidFace);
+    expect(lay.symbols[0].border).toBeUndefined();
+    expect(lay.symbols[1].borderColor).toBe('#FFFFFF');
+    expect(lay.symbols[1].border).toBeDefined();
+    expect(lay.symbols[2].border).toBeUndefined();
+
+    const res = imprintDeckbox(model, c, font);
+    expect(res.palette).toContain('#FFFFFF');
+    expect(countFlatFaceColorTris(res, '#FFFFFF', model.lidFace.z)).toBeGreaterThan(50);
+    expect(checkMeshWatertight(res.lid)).toMatchObject({
+      watertight: true,
+      boundaryEdges: 0,
+      nonManifoldEdges: 0,
+      inconsistentWindingEdges: 0,
+      components: 1,
+    });
+  });
+
+  it('Beige lid (#F7E6C4) + Beige W badge adds #000000 border ring triangles and stays watertight', () => {
+    const c = cfg(model.id, 'Urza, Chief Artificer', BEIGE, MAGENTA, ['W', 'U', 'B'], {
+      symbolDiameterMm: 16,
+      symbolGapMm: 1.5,
+      // Give W a non-black icon so any #000000 flat-face triangles come strictly from the border ring
+      symbols: [
+        { code: 'W', badgeColor: BEIGE, iconColor: MAGENTA },
+        createManaSymbolSpec('U'),
+      ],
+    });
+    const lay = layoutLidArtwork(c, font, model.lidFace);
+    expect(lay.symbols[0].borderColor).toBe('#000000');
+    expect(lay.symbols[0].border).toBeDefined();
+    expect(lay.symbols[1].border).toBeUndefined();
+
+    const res = imprintDeckbox(model, c, font);
+    expect(res.palette).toContain('#000000');
+    expect(countFlatFaceColorTris(res, '#000000', model.lidFace.z)).toBeGreaterThan(50);
+    expect(checkMeshWatertight(res.lid)).toMatchObject({
+      watertight: true,
+      boundaryEdges: 0,
+      nonManifoldEdges: 0,
+      inconsistentWindingEdges: 0,
+      components: 1,
+    });
+  });
+
+  it('Black lid (#000000) + Blue U badge (#0A58CA) adds no border', () => {
+    const c = cfg(model.id, 'Urza', BLACK, MAGENTA, ['U']);
+    const lay = layoutLidArtwork(c, font, model.lidFace);
+    expect(lay.symbols[0].border).toBeUndefined();
+    expect(lay.symbols[0].borderColor).toBeUndefined();
+  });
+
+  it('auto contrast border stays watertight when flipLid180 is true', () => {
+    const c = cfg(model.id, 'Urza, Chief Artificer', BLUE, MAGENTA, ['W', 'U', 'B'], {
+      symbolDiameterMm: 16,
+      symbolGapMm: 1.5,
+      flipLid180: true,
+    });
+    const res = imprintDeckbox(model, c, font);
+    expect(res.palette).toContain('#FFFFFF');
+    expect(checkMeshWatertight(res.lid)).toMatchObject({
+      watertight: true,
+      boundaryEdges: 0,
+      nonManifoldEdges: 0,
+      inconsistentWindingEdges: 0,
+      components: 1,
+    });
+  });
 });

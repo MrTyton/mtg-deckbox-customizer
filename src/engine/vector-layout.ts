@@ -40,12 +40,16 @@ export interface PlacedSymbol {
   /** Center in viewer space */
   cx: number;
   cy: number;
-  /** Badge radius (mm) */
+  /** Outer symbol radius (mm) */
   radius: number;
   /** Full badge disc polygon (viewer space) */
   badge: ColorMultiPolygon;
   /** Inner icon polygons (viewer space) */
   icon: ColorMultiPolygon;
+  /** Optional contrasting outer border disc (viewer space) when badgeColor matches lidColor */
+  border?: ColorMultiPolygon;
+  /** Contrasting border hex color ('#000000' or '#FFFFFF') when border is present */
+  borderColor?: string;
 }
 
 export interface Rect {
@@ -428,20 +432,58 @@ export function computeSymbolCenters(
   return { centers, width, height };
 }
 
+function normalizeHexUpper(hex: string): string {
+  let h = (hex ?? '').trim().toUpperCase();
+  if (!h.startsWith('#')) h = '#' + h;
+  if (h.length === 4) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+  if (h.length === 9) h = h.slice(0, 7);
+  return h;
+}
+
+/**
+ * When a mana symbol's badge color matches the lid color, returns a contrasting
+ * border color ('#FFFFFF' for dark lids, '#000000' for light lids); otherwise null.
+ */
+export function getContrastBorderColor(
+  lidHex: string,
+  badgeHex: string,
+): '#000000' | '#FFFFFF' | null {
+  const lid = normalizeHexUpper(lidHex);
+  const badge = normalizeHexUpper(badgeHex);
+  if (lid !== badge || !/^#[0-9A-F]{6}$/.test(lid)) return null;
+  const r = parseInt(lid.slice(1, 3), 16) / 255;
+  const g = parseInt(lid.slice(3, 5), 16) / 255;
+  const b = parseInt(lid.slice(5, 7), 16) / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance < 0.35 ? '#FFFFFF' : '#000000';
+}
+
 function placeSymbol(
   spec: ManaSymbolSpec,
   geom: ManaSymbolGeometry | undefined,
   cx: number,
   cy: number,
   radius: number,
+  lidColor: string,
 ): PlacedSymbol {
-  const badge: ColorMultiPolygon = [circlePolygon(cx, cy, radius)];
+  const borderColor = getContrastBorderColor(lidColor, spec.badgeColor);
+  const ringWidth = borderColor ? Math.min(1.1, Math.max(0.7, radius * 2 * 0.065)) : 0;
+  const innerRadius = Math.max(0.5, radius - ringWidth);
+  const badge: ColorMultiPolygon = [circlePolygon(cx, cy, innerRadius)];
+  const border: ColorMultiPolygon | undefined = borderColor
+    ? [circlePolygon(cx, cy, radius)]
+    : undefined;
   let icon: ColorMultiPolygon = [];
   if (geom) {
     const flip = geom.yDown ? -1 : 1;
-    icon = transformMultiPolygon(geom.iconPolygons, (x, y) => [cx + x * radius, cy + flip * y * radius]);
+    icon = transformMultiPolygon(geom.iconPolygons, (x, y) => [
+      cx + x * innerRadius,
+      cy + flip * y * innerRadius,
+    ]);
   }
-  return { spec, cx, cy, radius, badge, icon };
+  return borderColor
+    ? { spec, cx, cy, radius, badge, icon, border, borderColor }
+    : { spec, cx, cy, radius, badge, icon };
 }
 
 /* ------------------------------------------------------------------ */
@@ -575,7 +617,14 @@ export function layoutLidArtwork(
     config.symbols.forEach((spec, i) => {
       const [dx, dy] = cl.centers[i];
       symbols.push(
-        placeSymbol(spec, symbolGeometry[spec.code], clusterCu + dx, centerV + dy, d / 2),
+        placeSymbol(
+          spec,
+          symbolGeometry[spec.code],
+          clusterCu + dx,
+          centerV + dy,
+          d / 2,
+          config.lidColor,
+        ),
       );
     });
     symbolBounds = {
@@ -673,6 +722,7 @@ export function layoutLidArtwork(
         cy: fcy,
         badge: transformMultiPolygon(s.badge, flipPt),
         icon: transformMultiPolygon(s.icon, flipPt),
+        border: s.border ? transformMultiPolygon(s.border, flipPt) : undefined,
       };
     });
     if (symbolBounds) {
